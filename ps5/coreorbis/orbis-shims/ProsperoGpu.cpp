@@ -42,6 +42,7 @@ void HideGame() {}
 bool Present(const uint32_t*, Rect, bool) { return false; }
 double TakeShaderMs() { return 0; }
 bool Building() { return false; }
+int TakeShaderFailed() { return -1; }
 int ShaderParamCount(int) { return 0; }
 bool ShaderParam(int, int, ParamInfo*) { return false; }
 void SetShaderParam(int, const char*, float) {}
@@ -82,6 +83,7 @@ extern "C" int mkstemp(char* path)
 #include <mutex>
 #include <new>
 #include <chrono>
+#include <unistd.h>
 #include <string>
 #include <vector>
 
@@ -250,6 +252,11 @@ struct State
 	std::atomic<bool> built_ready{false};
 	int building_preset = -1;
 	Chain* built = nullptr; // the builder's result (nullptr: it failed)
+	// 2.2.2: a shader that can't be built is not built again, frame after frame (the frontend gives the shader every frame,
+	// and 2.2.1 started its build again at once: "Preparing the shader..." for good), until another one is picked
+	int failed_preset = -1;
+	int last_set_shader = -1; // the shader SetGame was last given: a new one, and a failed shader gets another try
+	std::atomic<int> failed_new{-1}; // the shader that just failed, for the frontend's message (TakeShaderFailed)
 	// the shader parameters set in the menu: preset name -> parameter -> value
 	std::mutex param_mx; // param_overrides: the menu writes, the builder reads
 	std::map<std::string, std::map<std::string, float>> param_overrides;
@@ -1178,6 +1185,11 @@ void StartBuild(int preset)
 	g.builder = ps5::BigThread([preset] {
 		Chain* c = new Chain;
 		const auto t0 = std::chrono::steady_clock::now();
+#ifndef __PROSPERO__
+		// host tests: GENPLUS_HOST_GPU_BUILD_MS=<ms> makes a build take that long (the console's compiler takes seconds)
+		if (const char* e = getenv("GENPLUS_HOST_GPU_BUILD_MS"))
+			usleep(useconds_t(atoi(e)) * 1000);
+#endif
 		if (!BuildChain(*c, preset, false))
 		{
 			FreeChain(*c);
@@ -1770,6 +1782,11 @@ bool Building()
 	return g.building.load();
 }
 
+int TakeShaderFailed()
+{
+	return g.failed_new.exchange(-1);
+}
+
 int ShaderParamCount(int shader)
 {
 	const int p = shader <= 0 ? -1 : shader + 1;
@@ -2309,6 +2326,11 @@ void SetGame(const uint32_t* argb, int w, int h, Rect dst, int shader, bool smoo
 	g.game_h = h;
 	g.game_dst = dst;
 	g.shader = std::max(0, std::min(shader, ShaderCount() - 1));
+	if (g.shader != g.last_set_shader)
+	{
+		g.last_set_shader = g.shader;
+		g.failed_preset = -1; // picked again after another one: tried again
+	}
 	g.smooth = smooth;
 	g.scanlines = scanlines;
 }
@@ -2435,14 +2457,18 @@ bool Present(const uint32_t* ui, Rect dirty, bool wait_vsync)
 				int(g.game_chain.passes.size()));
 			SavePipelineCache();
 		}
-		else if (g.building_preset == preset)
+		else if (g.building_preset > 0)
 		{
-			OrbisLog("[gpu] shader %s could not be set up: the plain picture", ShaderName(g.shader));
-			g.shader = 0;
-			preset = 0;
+			// the plain picture until another shader is picked (not built again at the next frame)
+			OrbisLog("[gpu] shader %s could not be set up: the plain picture, until another shader is picked",
+				ps5slang::PresetAt(g.building_preset).name);
+			g.failed_preset = g.building_preset;
+			g.failed_new = g.building_preset - 1;
 		}
 		g.building_preset = -1;
 	}
+	if (preset == g.failed_preset)
+		preset = 0;
 	if (g.game && g.game_chain.preset != preset)
 	{
 		if (preset == 0 || !g.game_chain.built)

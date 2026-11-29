@@ -21,6 +21,8 @@ void Shutdown();
 bool GpuActive();
 // The GPU shader picked is still being prepared (compiled on a thread of its own: the plain picture meanwhile).
 bool ShaderBuilding();
+// 2.2.2: the GPU shader whose build just failed, once (-1: none); the plain picture is shown until another is picked
+int TakeShaderFailed();
 // The shaders of the renderer in use: the CPU's (ProsperoCrt.h) or the GPU's (slang presets); 0 is "Off".
 int ShaderCount();
 const char* ShaderName(int i);

@@ -396,6 +396,11 @@ bool ShaderBuilding()
 	return g.gpu && ps5gpu::Building();
 }
 
+int TakeShaderFailed()
+{
+	return g.gpu ? ps5gpu::TakeShaderFailed() : -1;
+}
+
 int ShaderCount()
 {
 	return g.gpu ? ps5gpu::ShaderCount() : int(ps5crt::Shader::Count);

@@ -49,6 +49,9 @@ bool Present(const uint32_t* ui, Rect dirty, bool wait_vsync);
 double TakeShaderMs();
 // A shader is being built (in the background; the picture goes on with the one it had).
 bool Building();
+// 2.2.2: the shader (as SetGame numbers them) whose build just failed, once (then -1); the plain picture is drawn until
+// another shader is picked
+int TakeShaderFailed();
 
 // A shader's parameters (its #pragma parameter lines), and the values set in the menu (Settings, Shader parameters).
 // They are kept in <root>/shader-params.ini: read at Init, written by SaveShaderParams (the menu, on leaving).

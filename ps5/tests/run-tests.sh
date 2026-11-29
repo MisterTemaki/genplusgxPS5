@@ -1430,6 +1430,19 @@ expect "python3 -c \"import sys; d=open('$T/dump/flip00100.ppm','rb').read().spl
 sed -i "s/^shader=.*/shader=$((n + 2))/" $T/root/genplus-ps5.ini
 rc=$(GENPLUS_HOST_GPU=1 run "$T" "0:0;$(QUITAT 120)" "100" "$T/root/roms/test.md")
 expect "[ $rc = 0 ] && grep -q 'your preset broken (.*) could not be used: pass 0' $T/root/logs/boot.log && grep -q 'could not be set up: the plain picture' $T/root/logs/boot.log && $CHECK $T/dump/flip00100.ppm 960 540 red >/dev/null" "a broken preset of your own: the log says why, the plain picture, the game goes on"
+# 2.2.2: the frontend gives the shader every frame, and 2.2.1 built a failed one again at once, frame after frame
+# ("Preparing the shader..." on the screen for good, reported on a PS5); now once, a message says so (bottom left, in the
+# border), and no "too heavy" for the plain picture's time
+expect "[ \$(grep -c 'shader broken built in the background' $T/root/logs/boot.log) = 1 ] && [ \$(grep -c 'could not be set up' $T/root/logs/boot.log) = 1 ] && ! grep -q 'suggested a lighter one' $T/root/logs/boot.log" "... built once, not again every frame (2.2.1: for good)"
+expect "python3 -c \"import sys; d=open('$T/dump/flip00100.ppm','rb').read().split(b'\\n',3); w=int(d[1].split()[0]); p=d[3]; sys.exit(0 if sum(1 for y in range(990,1040) for x in range(60,250) if min(p[(y*w+x)*3:(y*w+x)*3+3]) > 200) > 50 else 1)\"" "... and the screen says so"
+nosan "$T"
+# 2.2.2: a shader that takes long to build (as on the console): "Preparing the shader..." while it builds, then gone
+T=$(newroot t38f2)
+$ROM "$T/root/roms/test.md" ntsc >/dev/null
+sed -i "s/^shader=.*/shader=1/" $T/root/genplus-ps5.ini
+rc=$(GENPLUS_HOST_GPU_BUILD_MS=1500 GENPLUS_HOST_REALTIME=1 GENPLUS_HOST_GPU=1 run "$T" "0:0;$(QUITAT 400)" "20,380" "$T/root/roms/test.md")
+white_bl() { python3 -c "import sys; d=open('$1','rb').read().split(b'\n',3); w=int(d[1].split()[0]); p=d[3]; sys.exit(0 if sum(1 for y in range(990,1040) for x in range(60,250) if min(p[(y*w+x)*3:(y*w+x)*3+3]) > 200) > 50 else 1)"; }
+expect "[ $rc = 0 ] && grep -q 'shader crt-easymode built in the background in 1\.' $T/root/logs/boot.log && white_bl $T/dump/flip00020.ppm && ! white_bl $T/dump/flip00380.ppm" "a slow build: the note while it builds, gone after"
 nosan "$T"
 # the shelf drawn by the GPU: the same picture as the CPU's
 T=$(newroot t38g)

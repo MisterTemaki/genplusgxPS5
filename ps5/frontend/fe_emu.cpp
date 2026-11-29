@@ -306,6 +306,9 @@ struct State
 	double shader_ms_sum = 0;
 	int shader_ms_n = 0;
 	bool shader_warned = false;
+	// 2.2.2: the GPU shader that could not be built (the plain picture is shown, so its time isn't the shader's), until
+	// another one is picked
+	int shader_failed = -1, shader_seen = -1;
 	// saves: the backup copy of the battery save is made once per game, before its first write
 	bool sram_backed_up = false;
 	bool sram_backup_warned = false;
@@ -1695,6 +1698,22 @@ FrameResult RunFrame()
 		SaveSram(false);
 		SaveBram();
 	}
+	// a GPU shader that could not be built (2.2.2): said once; the plain picture until another shader is picked (2.2.1
+	// built it again at once, every frame: "Preparing the shader..." stayed on screen for good)
+	{
+		if (cfg.shader != g.shader_seen)
+		{
+			g.shader_seen = cfg.shader;
+			g.shader_failed = -1; // another shader picked (or the same one again: the GPU tries it again)
+		}
+		const int failed = ps5video::TakeShaderFailed();
+		if (failed > 0)
+		{
+			g.shader_failed = failed; // (the plain picture's time isn't that shader's: no "too heavy" for it)
+			Osd(Fmt(T("The shader %s could not be set up: the plain picture is shown (Settings, Shader: choose another one)"),
+				ps5video::ShaderName(failed)));
+		}
+	}
 	// a GPU shader being compiled (the first time only: then it comes from the pipeline cache): said on screen
 	if (ps5video::ShaderBuilding())
 	{
@@ -1715,8 +1734,8 @@ FrameResult RunFrame()
 			g.shader_ms_n++;
 		}
 		const double budget = 1000.0 / std::max(50.0, g.fps);
-		if (!g.shader_warned && !g.turbo && !g.rewinding && cfg.shader != 0 && ms > budget * 0.6 &&
-			g.fps_shown > 0 && g.fps_shown < g.fps * 0.95)
+		if (!g.shader_warned && !g.turbo && !g.rewinding && cfg.shader != 0 && cfg.shader != g.shader_failed &&
+			ms > budget * 0.6 && g.fps_shown > 0 && g.fps_shown < g.fps * 0.95)
 		{
 			g.shader_warned = true;
 			OrbisLog("[emu] the shader %s takes %.1f ms a frame and the game runs at %.1f fps: suggested a lighter one",

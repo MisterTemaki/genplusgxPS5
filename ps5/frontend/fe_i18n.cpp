@@ -294,6 +294,12 @@ const Entry kTable[] = {
 		"État sauvegardé dans l'emplacement %d", "Spielstand auf Platz %d gespeichert"},
 	{"Preparing the shader %s...", "Preparando el shader %s...", "Preparando o shader %s...",
 		"Préparation du shader %s...", "Shader %s wird vorbereitet..."},
+	{"The shader %s could not be set up: the plain picture is shown (Settings, Shader: choose another one)",
+		"No se pudo preparar el shader %s: se muestra la imagen sin shader (Ajustes, Shader: elige otro)",
+		"Não foi possível preparar o shader %s: a imagem aparece sem shader (Configurações, Shader: escolha outro)",
+		"Le shader %s n'a pas pu être préparé : l'image s'affiche sans shader (Paramètres, Shader : choisissez-en un autre)",
+		"Der Shader %s konnte nicht vorbereitet werden: das Bild wird ohne Shader gezeigt (Einstellungen, Shader: einen "
+		"anderen wählen)"},
 	{"Shader parameters", "Parámetros del shader", "Parâmetros do shader", "Paramètres du shader", "Shader-Parameter"},
 	{"Shader parameters: %s", "Parámetros del shader: %s", "Parâmetros do shader: %s", "Paramètres du shader : %s",
 		"Shader-Parameter: %s"},
