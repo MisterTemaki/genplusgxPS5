@@ -401,6 +401,12 @@ int TakeShaderFailed()
 	return g.gpu ? ps5gpu::TakeShaderFailed() : -1;
 }
 
+void RetryShader()
+{
+	if (g.gpu)
+		ps5gpu::RetryShader();
+}
+
 int ShaderCount()
 {
 	return g.gpu ? ps5gpu::ShaderCount() : int(ps5crt::Shader::Count);

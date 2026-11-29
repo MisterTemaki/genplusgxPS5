@@ -1228,6 +1228,9 @@ bool LoadGame(const std::string& path, std::string* error)
 	g.shader_ms_sum = 0;
 	g.shader_ms_n = 0;
 	g.shader_warned = false;
+	// 2.2.2: a GPU shader that failed in the last game is tried once more in this one (it says so again if it fails)
+	g.shader_failed = g.shader_seen = -1;
+	ps5video::RetryShader();
 	g.sram_backed_up = false;
 	g.sram_backup_warned = false;
 	g.bram_backup_warned = false;
@@ -1701,16 +1704,17 @@ FrameResult RunFrame()
 	// a GPU shader that could not be built (2.2.2): said once; the plain picture until another shader is picked (2.2.1
 	// built it again at once, every frame: "Preparing the shader..." stayed on screen for good)
 	{
-		if (cfg.shader != g.shader_seen)
+		if (cfg.shader != g.shader_seen || ps5video::ShaderBuilding())
 		{
 			g.shader_seen = cfg.shader;
-			g.shader_failed = -1; // another shader picked (or the same one again: the GPU tries it again)
+			g.shader_failed = -1; // another shader picked, or one being built (tried again): not failed for now
 		}
 		const int failed = ps5video::TakeShaderFailed();
 		if (failed > 0)
 		{
 			g.shader_failed = failed; // (the plain picture's time isn't that shader's: no "too heavy" for it)
-			Osd(Fmt(T("The shader %s could not be set up: the plain picture is shown (Settings, Shader: choose another one)"),
+			ps5video::InvalidateFrame(); // a shader that drew a bezel of its own: the picture placed again, in its border
+			Osd(Fmt(T("%s could not be set up: the picture without a shader (Settings, Shader)"),
 				ps5video::ShaderName(failed)));
 		}
 	}

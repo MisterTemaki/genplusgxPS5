@@ -52,6 +52,8 @@ bool Building();
 // 2.2.2: the shader (as SetGame numbers them) whose build just failed, once (then -1); the plain picture is drawn until
 // another shader is picked
 int TakeShaderFailed();
+// 2.2.2: a new game: a shader that failed is tried once more
+void RetryShader();
 
 // A shader's parameters (its #pragma parameter lines), and the values set in the menu (Settings, Shader parameters).
 // They are kept in <root>/shader-params.ini: read at Init, written by SaveShaderParams (the menu, on leaving).

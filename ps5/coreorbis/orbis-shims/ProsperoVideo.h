@@ -23,6 +23,8 @@ bool GpuActive();
 bool ShaderBuilding();
 // 2.2.2: the GPU shader whose build just failed, once (-1: none); the plain picture is shown until another is picked
 int TakeShaderFailed();
+// 2.2.2: a new game: a GPU shader that failed is tried once more
+void RetryShader();
 // The shaders of the renderer in use: the CPU's (ProsperoCrt.h) or the GPU's (slang presets); 0 is "Off".
 int ShaderCount();
 const char* ShaderName(int i);

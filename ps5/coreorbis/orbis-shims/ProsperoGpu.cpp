@@ -43,6 +43,7 @@ bool Present(const uint32_t*, Rect, bool) { return false; }
 double TakeShaderMs() { return 0; }
 bool Building() { return false; }
 int TakeShaderFailed() { return -1; }
+void RetryShader() {}
 int ShaderParamCount(int) { return 0; }
 bool ShaderParam(int, int, ParamInfo*) { return false; }
 void SetShaderParam(int, const char*, float) {}
@@ -83,7 +84,7 @@ extern "C" int mkstemp(char* path)
 #include <mutex>
 #include <new>
 #include <chrono>
-#include <unistd.h>
+#include <thread>
 #include <string>
 #include <vector>
 
@@ -255,6 +256,7 @@ struct State
 	// 2.2.2: a shader that can't be built is not built again, frame after frame (the frontend gives the shader every frame,
 	// and 2.2.1 started its build again at once: "Preparing the shader..." for good), until another one is picked
 	int failed_preset = -1;
+	int retried_preset = -1; // built again once, the shader on screen freed first (it may be what the build ran short of)
 	int last_set_shader = -1; // the shader SetGame was last given: a new one, and a failed shader gets another try
 	std::atomic<int> failed_new{-1}; // the shader that just failed, for the frontend's message (TakeShaderFailed)
 	// the shader parameters set in the menu: preset name -> parameter -> value
@@ -1179,6 +1181,13 @@ void StartBuild(int preset)
 {
 	if (g.builder.joinable())
 		g.builder.join();
+	if (g.built_ready && g.built)
+	{
+		// a result Present hasn't taken yet (the build ended between its two checks): not leaked (2.2.2's review)
+		FreeChain(*g.built);
+		delete g.built;
+	}
+	g.built = nullptr;
 	g.building_preset = preset;
 	g.built_ready = false;
 	g.building = true;
@@ -1188,7 +1197,7 @@ void StartBuild(int preset)
 #ifndef __PROSPERO__
 		// host tests: GENPLUS_HOST_GPU_BUILD_MS=<ms> makes a build take that long (the console's compiler takes seconds)
 		if (const char* e = getenv("GENPLUS_HOST_GPU_BUILD_MS"))
-			usleep(useconds_t(atoi(e)) * 1000);
+			std::this_thread::sleep_for(std::chrono::milliseconds(std::max(0, atoi(e))));
 #endif
 		if (!BuildChain(*c, preset, false))
 		{
@@ -1787,6 +1796,11 @@ int TakeShaderFailed()
 	return g.failed_new.exchange(-1);
 }
 
+void RetryShader()
+{
+	g.failed_preset = g.retried_preset = -1;
+}
+
 int ShaderParamCount(int shader)
 {
 	const int p = shader <= 0 ? -1 : shader + 1;
@@ -2288,7 +2302,8 @@ const char* ShaderName(int i)
 bool ShaderFullscreen(int i)
 {
 	const int p = i <= 0 ? 0 : i + 1;
-	return p < ps5slang::PresetCount() && ps5slang::PresetAt(p).fullscreen;
+	// (a shader that couldn't be built: the plain picture, in its border)
+	return p < ps5slang::PresetCount() && ps5slang::PresetAt(p).fullscreen && p != g.failed_preset;
 }
 
 int PassCount(int i)
@@ -2329,7 +2344,7 @@ void SetGame(const uint32_t* argb, int w, int h, Rect dst, int shader, bool smoo
 	if (g.shader != g.last_set_shader)
 	{
 		g.last_set_shader = g.shader;
-		g.failed_preset = -1; // picked again after another one: tried again
+		g.failed_preset = g.retried_preset = -1; // picked again after another one: tried again
 	}
 	g.smooth = smooth;
 	g.scanlines = scanlines;
@@ -2439,6 +2454,7 @@ bool Present(const uint32_t* ui, Rect dirty, bool wait_vsync)
 	// the game's chain for the shader picked: built on a thread of its own, the picture going on meanwhile with the
 	// shader it had (or the plain picture, which builds at once)
 	int preset = g.shader <= 0 ? 0 : g.shader + 1;
+	bool retry_alone = false;
 	if (g.built_ready)
 	{
 		if (g.builder.joinable())
@@ -2457,13 +2473,24 @@ bool Present(const uint32_t* ui, Rect dirty, bool wait_vsync)
 				int(g.game_chain.passes.size()));
 			SavePipelineCache();
 		}
+		else if (g.building_preset > 0 && g.building_preset == preset && g.game_chain.preset > 1 &&
+				 g.retried_preset != preset)
+		{
+			// built while the shader on screen was still there: it may be what the build ran short of (memory, the
+			// descriptor pool), so that one is freed (the plain picture below) and the build tried once more
+			OrbisLog("[gpu] shader %s could not be set up beside the one on screen: tried again on its own",
+				ps5slang::PresetAt(preset).name);
+			g.retried_preset = preset;
+			retry_alone = true;
+		}
 		else if (g.building_preset > 0)
 		{
 			// the plain picture until another shader is picked (not built again at the next frame)
 			OrbisLog("[gpu] shader %s could not be set up: the plain picture, until another shader is picked",
 				ps5slang::PresetAt(g.building_preset).name);
 			g.failed_preset = g.building_preset;
-			g.failed_new = g.building_preset - 1;
+			if (g.building_preset == preset)
+				g.failed_new = g.building_preset - 1; // (a shader already left in the menu: nothing to say)
 		}
 		g.building_preset = -1;
 	}
@@ -2471,7 +2498,7 @@ bool Present(const uint32_t* ui, Rect dirty, bool wait_vsync)
 		preset = 0;
 	if (g.game && g.game_chain.preset != preset)
 	{
-		if (preset == 0 || !g.game_chain.built)
+		if (preset == 0 || !g.game_chain.built || retry_alone)
 		{
 			// the plain picture (or nothing yet on screen): built here, at once
 			vkDeviceWaitIdle(g.device);
