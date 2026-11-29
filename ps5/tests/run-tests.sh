@@ -1404,14 +1404,21 @@ rc=$(GENPLUS_HOST_GPU=1 run "$T" "0:0;$(QUITAT 100)" "" "$T/root/roms/test.md")
 expect "[ $rc = 0 ] && grep -q 'pipeline cache: [0-9]* KiB from' $T/root/logs/boot.log && head -c 8 $T/root/cache/gpu-pipelines.bin | grep -q GPXPCAC1" "GPU: the next start reads the cache back (2.2.2: tagged with the app's version)"
 # 2.2.2: an earlier version's cache file (on a PS5 every shader build failed with one, until it was deleted): not read
 cp $T/root/cache/gpu-pipelines.bin $T/cache.ok
-tail -c +33 $T/cache.ok >$T/root/cache/gpu-pipelines.bin # (2.2.1's: the driver's data alone, no header)
+{ tail -c +33 $T/cache.ok; head -c 64 /dev/zero; } >$T/root/cache/gpu-pipelines.bin # (2.2.1's: the driver's data alone)
 rc=$(GENPLUS_HOST_GPU=1 run "$T" "0:0;$(QUITAT 100)" "" "$T/root/roms/test.md")
-expect "[ $rc = 0 ] && grep -q 'pipeline cache: .* is another version.s (or damaged): not read, started empty' $T/root/logs/boot.log && grep -q 'shader crt-easymode built in the background' $T/root/logs/boot.log && ! grep -q 'could not be set up' $T/root/logs/boot.log && head -c 8 $T/root/cache/gpu-pipelines.bin | grep -q GPXPCAC1" "an earlier version's cache file: not read, the shader built, the file written again with the tag"
+expect "[ $rc = 0 ] && grep -q 'pipeline cache: .* is another version.s (or damaged): not read, started empty' $T/root/logs/boot.log && grep -q 'shader crt-easymode: 1 pass(es)' $T/root/logs/boot.log && ! grep -q 'could not be set up' $T/root/logs/boot.log && head -c 8 $T/root/cache/gpu-pipelines.bin | grep -q GPXPCAC1" "an earlier version's cache file (no tag): not read, the shader built, the file written again with the tag"
+{ printf 'GPXPCAC10.0.0'; head -c 19 /dev/zero; tail -c +33 $T/cache.ok; } >$T/root/cache/gpu-pipelines.bin
+rc=$(GENPLUS_HOST_GPU=1 run "$T" "0:0;$(QUITAT 100)" "" "$T/root/roms/test.md")
+expect "[ $rc = 0 ] && grep -q 'pipeline cache: .* is another version.s (or damaged): not read, started empty' $T/root/logs/boot.log && grep -q 'shader crt-easymode: 1 pass(es)' $T/root/logs/boot.log" "a cache file tagged with another version: not read"
 # 2.2.2: a cache file of this version that makes the build fail (GENPLUS_HOST_GPU_CACHE_FAILS, as on that PS5): the cache
 # starts over (the file removed) and the shader is built again, at once, with no message
 cp $T/cache.ok $T/root/cache/gpu-pipelines.bin
 rc=$(GENPLUS_HOST_GPU_CACHE_FAILS=1 GENPLUS_HOST_GPU=1 run "$T" "0:0;$(QUITAT 120)" "" "$T/root/roms/test.md")
-expect "[ $rc = 0 ] && grep -q 'could not be set up with the saved pipeline cache: the cache started over' $T/root/logs/boot.log && [ \$(grep -c 'shader crt-easymode built in the background' $T/root/logs/boot.log) = 2 ] && ! grep -q 'could not be set up: the plain picture' $T/root/logs/boot.log" "a cache that makes the build fail: dropped, the shader built again"
+expect "[ $rc = 0 ] && grep -q 'could not be set up with the saved pipeline cache: the cache started over' $T/root/logs/boot.log && [ \$(grep -c 'shader crt-easymode built in the background' $T/root/logs/boot.log) = 2 ] && grep -q 'shader crt-easymode: 1 pass(es)' $T/root/logs/boot.log && grep -q 'pipeline cache saved' $T/root/logs/boot.log && ! grep -q 'could not be set up: the plain picture' $T/root/logs/boot.log" "a cache that makes the build fail: dropped, the shader built again and used, the cache saved again"
+# ... and one that makes the start's own build fail (the surface's pass): the same, and the GPU still draws
+cp $T/cache.ok $T/root/cache/gpu-pipelines.bin
+rc=$(GENPLUS_HOST_GPU_CACHE_FAILS_INIT=1 GENPLUS_HOST_GPU=1 run "$T" "0:0;$(QUITAT 100)" "" "$T/root/roms/test.md")
+expect "[ $rc = 0 ] && grep -q 'the surface.s pass could not be set up with the saved pipeline cache: the cache started over' $T/root/logs/boot.log && ! grep -q 'set-up failed' $T/root/logs/boot.log && grep -q 'shader crt-easymode: 1 pass(es)' $T/root/logs/boot.log" "a cache that makes the start's build fail: dropped, the GPU still draws"
 # Settings -> Shader parameters: Right three times on the first one, kept in shader-params.ini, read at the next start
 P="0:0;60:$L3R3;62:0"; f=70
 for i in 1 2 3 4 5; do P="$P;$f:$DOWN;$((f + 2)):0"; f=$((f + 6)); done
@@ -1453,7 +1460,7 @@ $ROM "$T/root/roms/test.md" ntsc >/dev/null
 sed -i "s/^shader=.*/shader=1/" $T/root/genplus-ps5.ini
 rc=$(GENPLUS_HOST_GPU_BUILD_MS=1500 GENPLUS_HOST_REALTIME=1 GENPLUS_HOST_GPU=1 run "$T" "0:0;$(QUITAT 200)" "20" "$T/root/roms/test.md")
 white_bl() { python3 -c "import sys; d=open('$1','rb').read().split(b'\n',3); w=int(d[1].split()[0]); p=d[3]; sys.exit(0 if sum(1 for y in range(990,1040) for x in range(60,250) if min(p[(y*w+x)*3:(y*w+x)*3+3]) > 200) > 50 else 1)"; }
-expect "[ $rc = 0 ] && grep -q 'shader crt-easymode built in the background in [12]\.' $T/root/logs/boot.log && ! white_bl $T/dump/flip00020.ppm" "a slow build: no note on the screen while it builds"
+expect "[ $rc = 0 ] && grep -q 'shader crt-easymode built in the background in [12]\.' $T/root/logs/boot.log && grep -q 'shader crt-easymode: 1 pass(es)' $T/root/logs/boot.log && [ -s $T/dump/flip00020.ppm ] && $CHECK $T/dump/flip00020.ppm 960 540 red >/dev/null && ! white_bl $T/dump/flip00020.ppm" "a slow build: the plain picture and no note on the screen while it builds, then the shader"
 nosan "$T"
 # the shelf drawn by the GPU: the same picture as the CPU's
 T=$(newroot t38g)

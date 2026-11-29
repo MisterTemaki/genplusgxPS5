@@ -247,7 +247,7 @@ struct State
 	std::mutex upload_mx; // the upload command pool
 	std::mutex dpool_mx; // the descriptor pool
 	VkCommandPool upload_pool = VK_NULL_HANDLE;
-	size_t pcache_saved = 0; // the size of the cache file last written (or read)
+	size_t pcache_saved = 0; // the size of the driver's data last written to the cache file (or read: the file is 32 more)
 	bool pcache_loaded = false; // (2.2.2) the cache holds what the file had: a build that fails drops it and goes again
 	ps5::BigThread builder; // a big stack: RADV's shader compiler (ACO) recurses deep, and the SDK's default stack is small
 	std::atomic<bool> building{false};
@@ -1156,6 +1156,7 @@ std::string PipelineCachePath()
 // ("Preparing the shader..." for good, until the file was deleted).
 const char kCacheMagic[8] = {'G', 'P', 'X', 'P', 'C', 'A', 'C', '1'};
 constexpr size_t kCacheHeader = 32; // the magic, then the version, zero-padded
+static_assert(sizeof(GENPLUS_PS5_VERSION) <= kCacheHeader - sizeof(kCacheMagic), "the version must fit the cache's header");
 
 // a new, empty pipeline cache instead of the one read from the file, which is removed (no build may be running)
 void ResetPipelineCache()
@@ -1164,7 +1165,11 @@ void ResetPipelineCache()
 		vkDestroyPipelineCache(g.device, g.pcache, nullptr);
 	g.pcache = VK_NULL_HANDLE;
 	VkPipelineCacheCreateInfo ci = {VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
-	vkCreatePipelineCache(g.device, &ci, nullptr, &g.pcache);
+	VkPipelineCache c = VK_NULL_HANDLE;
+	if (vkCreatePipelineCache(g.device, &ci, nullptr, &c) == VK_SUCCESS)
+		g.pcache = c;
+	else
+		OrbisLog("[gpu] no pipeline cache could be made: shaders are built without one");
 	g.pcache_saved = 0;
 	g.pcache_loaded = false;
 	remove(PipelineCachePath().c_str());
@@ -2227,6 +2232,19 @@ bool Init(int ui_w, int ui_h, bool offscreen, int out_w, int out_h)
 			 UploadImage(g.dummy, black, 1, 1);
 	}
 	ok = ok && BuildChain(g.ui_chain, 1, true); // preset 1: the surface over the game
+#ifndef __PROSPERO__
+	// host tests: GENPLUS_HOST_GPU_CACHE_FAILS_INIT=1 fails this build while the cache holds what the file had
+	if (ok && getenv("GENPLUS_HOST_GPU_CACHE_FAILS_INIT") && g.pcache_loaded)
+		ok = false;
+#endif
+	if (!ok && g.ui_chain.preset == 1 && g.pcache_loaded)
+	{
+		// (2.2.2) the cache read from the file may be what failed: an empty one, the file removed, built again
+		OrbisLog("[gpu] the surface's pass could not be set up with the saved pipeline cache: the cache started over");
+		FreeChain(g.ui_chain);
+		ResetPipelineCache();
+		ok = BuildChain(g.ui_chain, 1, true);
+	}
 	if (!ok)
 	{
 		OrbisLog("[gpu] set-up failed: the CPU draws the picture");
@@ -2234,7 +2252,16 @@ bool Init(int ui_w, int ui_h, bool offscreen, int out_w, int out_h)
 		return false;
 	}
 	g.ok = true;
-	if (ok && !InitScene())
+	bool scene = InitScene();
+	if (!scene && g.pcache_loaded)
+	{
+		// (2.2.2) the same for the shelf's quads
+		OrbisLog("[gpu] the shelf's quads could not be set up with the saved pipeline cache: the cache started over");
+		FreeScene();
+		ResetPipelineCache();
+		scene = InitScene();
+	}
+	if (!scene)
 		FreeScene(); // the shelf stays on the CPU
 	else if (ok && !SceneSelfTest())
 	{
