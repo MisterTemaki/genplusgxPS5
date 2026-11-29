@@ -2253,13 +2253,39 @@ bool Init(int ui_w, int ui_h, bool offscreen, int out_w, int out_h)
 	}
 	g.ok = true;
 	bool scene = InitScene();
+#ifndef __PROSPERO__
+	// host tests: GENPLUS_HOST_GPU_CACHE_FAILS_SCENE=1 fails the shelf's quads with the cache read from the file, =2 with
+	// any cache (a failure of their own)
+	const char* scene_fails = getenv("GENPLUS_HOST_GPU_CACHE_FAILS_SCENE");
+	if (scene && scene_fails && g.pcache_loaded)
+		scene = false;
+#endif
 	if (!scene && g.pcache_loaded)
 	{
-		// (2.2.2) the same for the shelf's quads
-		OrbisLog("[gpu] the shelf's quads could not be set up with the saved pipeline cache: the cache started over");
+		// (2.2.2) the same for the shelf's quads, tried with an empty cache first: the saved one is dropped only if that
+		// works (a failure of its own would otherwise cost the cache at every start)
 		FreeScene();
-		ResetPipelineCache();
-		scene = InitScene();
+		VkPipelineCache saved = g.pcache, fresh = VK_NULL_HANDLE;
+		VkPipelineCacheCreateInfo ci = {VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
+		if (vkCreatePipelineCache(g.device, &ci, nullptr, &fresh) == VK_SUCCESS)
+		{
+			g.pcache = fresh;
+			scene = InitScene();
+#ifndef __PROSPERO__
+			if (scene && scene_fails && atoi(scene_fails) == 2)
+				scene = false;
+#endif
+			g.pcache = saved;
+			if (scene)
+			{
+				OrbisLog("[gpu] the shelf's quads could not be set up with the saved pipeline cache: the cache started over");
+				ResetPipelineCache();
+				vkDestroyPipelineCache(g.device, g.pcache, nullptr);
+				g.pcache = fresh;
+			}
+			else
+				vkDestroyPipelineCache(g.device, fresh, nullptr);
+		}
 	}
 	if (!scene)
 		FreeScene(); // the shelf stays on the CPU

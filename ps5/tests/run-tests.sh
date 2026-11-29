@@ -1419,6 +1419,13 @@ expect "[ $rc = 0 ] && grep -q 'could not be set up with the saved pipeline cach
 cp $T/cache.ok $T/root/cache/gpu-pipelines.bin
 rc=$(GENPLUS_HOST_GPU_CACHE_FAILS_INIT=1 GENPLUS_HOST_GPU=1 run "$T" "0:0;$(QUITAT 100)" "" "$T/root/roms/test.md")
 expect "[ $rc = 0 ] && grep -q 'the surface.s pass could not be set up with the saved pipeline cache: the cache started over' $T/root/logs/boot.log && ! grep -q 'set-up failed' $T/root/logs/boot.log && grep -q 'shader crt-easymode: 1 pass(es)' $T/root/logs/boot.log" "a cache that makes the start's build fail: dropped, the GPU still draws"
+# ... and one that makes the shelf's quads fail: tried with an empty cache first, the saved one dropped only if that works
+cp $T/cache.ok $T/root/cache/gpu-pipelines.bin
+rc=$(GENPLUS_HOST_GPU_CACHE_FAILS_SCENE=1 GENPLUS_HOST_GPU=1 run "$T" "0:0;$(QUITAT 100)" "" "$T/root/roms/test.md")
+expect "[ $rc = 0 ] && grep -q 'the shelf.s quads could not be set up with the saved pipeline cache: the cache started over' $T/root/logs/boot.log && grep -q 'shelf self-test (format' $T/root/logs/boot.log && grep -q 'shader crt-easymode: 1 pass(es)' $T/root/logs/boot.log && grep -q 'pipeline cache saved' $T/root/logs/boot.log && head -c 8 $T/root/cache/gpu-pipelines.bin | grep -q GPXPCAC1" "a cache that makes the shelf's quads fail: dropped, the quads built again, the cache saved again"
+cp $T/cache.ok $T/root/cache/gpu-pipelines.bin
+rc=$(GENPLUS_HOST_GPU_CACHE_FAILS_SCENE=2 GENPLUS_HOST_GPU=1 run "$T" "0:0;$(QUITAT 100)" "" "$T/root/roms/test.md")
+expect "[ $rc = 0 ] && grep -q 'pipeline cache: [0-9]* KiB from' $T/root/logs/boot.log && ! grep -q 'the cache started over' $T/root/logs/boot.log && ! grep -q 'shelf self-test (format' $T/root/logs/boot.log && grep -q 'shader crt-easymode: 1 pass(es)' $T/root/logs/boot.log && head -c 8 $T/root/cache/gpu-pipelines.bin | grep -q GPXPCAC1" "... the quads failing on their own: the cache kept, the shelf on the CPU, the GPU still draws"
 # Settings -> Shader parameters: Right three times on the first one, kept in shader-params.ini, read at the next start
 P="0:0;60:$L3R3;62:0"; f=70
 for i in 1 2 3 4 5; do P="$P;$f:$DOWN;$((f + 2)):0"; f=$((f + 6)); done

@@ -37,7 +37,7 @@ PC; the GameCube/Wii user interface (`gx/`) and the other ports are not used.
 
 > **Status (2.2.2):** builds with the ps5-payload-dev SDK into a signed native app, in two builds: **GPU** (RADV,
 > Mesa's Vulkan driver for AMD GPUs, ported to the PS5 by [PS5_Vulkan](https://github.com/mihawk-99/PS5_Vulkan),
-> linked into the app) and **CPU-only**. It passes 693 host tests, which run the same code (the core, the
+> linked into the app) and **CPU-only**. It passes 695 host tests, which run the same code (the core, the
 > frontend, the GPU renderer, every built-in slang shader, the shelf on the GPU) on Linux with the PS5 calls
 > simulated and the GPU renderer on a software Vulkan driver (lavapipe). **1.9 has run on a PS5** (a user's
 > console, 4K at 59.94 Hz): the GPU renderer started, the 26 built-in shaders loaded, crt-easymode took 0.6 ms of
@@ -98,7 +98,7 @@ host tests, not yet on that console.
   `boot.log` gives the reason (`[gpu]` lines, Debug logs on).
 - While a shader is built (a few seconds, the first time only), the plain picture is shown with nothing written on
   the screen: the "Preparing the shader..." note is gone.
-- 693 host tests.
+- 695 host tests.
 
 **2.2.1:** **a card for a game without a cover shows its own system's controller**
 ([issue #4](https://github.com/MisterTemaki/genplusgxPS5/issues/4); thanks to CroCop86 for the report). The card's
@@ -1099,7 +1099,7 @@ make ps5 -j$(nproc)              # build/ps5/GenesisPlusGXPS5.elf (installer + h
 make send PS5_HOST=192.168.0.10  # sends it to elfldr (port 9021)
 make dist                        # build/dist/GenesisPlusGXPS5-v<version>.elf, the release zip, the source zip
 make app                         # only build/app/PPSA99921/, to copy by hand
-make test                        # Linux builds (app, installer, helper) + 693 host tests (ASan/UBSan)
+make test                        # Linux builds (app, installer, helper) + 695 host tests (ASan/UBSan)
 make shader-bench                # the CRT shaders' time per frame on this computer
 ```
 
@@ -1208,7 +1208,7 @@ The build has three stages:
 - **`ps5/host/sce_host.cpp`** and **`ps5/tests/`**: the PS5 functions implemented on Linux, test programs for
   Mega Drive (NTSC and PAL), Master System and Game Gear (`make_test_rom.py`, tiny hand-assembled 68000 and Z80
   programs; `mdplus` asks an MD+ for a CD track, `cdbios` is a stand-in Sega CD BIOS; `cheat` reads its colour from RAM, for the RAM cheats), stand-in discs
-  (`make_test_cd.py`: `.cue`/`.bin`, `.wav`, `.chd`), the sound check (`check_tone.py`), and the 693 tests:
+  (`make_test_cd.py`: `.cue`/`.bin`, `.wav`, `.chd`), the sound check (`check_tone.py`), and the 695 tests:
   picture and input on each system, the Sega CD BIOS message and `.cue` tracks, Sega CD discs booting (cue, chd,
   the region's BIOS), MD+ CD music (bin, wav, chd), the safety copies of saves and states, settings for one game,
   save states, PAL timing, zip and 7z, sound latency, integer scale and scanlines, the shelf's tabs, the system
