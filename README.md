@@ -46,8 +46,10 @@ PC; the GameCube/Wii user interface (`gx/`) and the other ports are not used.
 > the shader cache, the shader parameters, your own `.slangp` presets and the shelf drawn by the GPU, and **all of
 > 2.1** (shelf tabs, borders, the new covers, cheats; network shares: below). 2.1 has started on a PS5 Pro (11.60), where its
 > GPU build could not reach a share; 2.1.1's fix was confirmed there by CroCop86 (NFS), and 2.2 too, on his PS5:
-> games in a `.7z` and on an NFS share work. 2.2.2's fix (a pipeline cache that broke the shaders on a user's PS5) has
-> run only in the host tests so far. If the GPU
+> games in a `.7z` and on an NFS share work. 2.2.2 ran on the PS5 where 2.2.1's shaders had stopped (4K at 59.94 Hz):
+> it left 2.2.1's cache file unread, built crt-easymode and saved a new cache, read that cache back at the next start,
+> and built 14 of the shaders, crt-guest-advanced-ntsc's 19 passes included; dropping a cache of its own version that
+> makes a build fail has run only in the host tests. If the GPU
 > fails to start, the app draws with the CPU (see [The GPU renderer](#the-gpu-renderer)). If something fails, turn
 > on Settings, SYSTEM, Debug logs, and send the logs in `/data/genplus/logs/`.
 
@@ -85,10 +87,14 @@ README, "`GenesisPlusGXPS5.elf`" always means the current release's ELF.
 
 **2.2.2:** **a pipeline cache that breaks the shaders is dropped, and no more "Preparing the shader..." note.**
 Reported on a PS5 with 2.2.1: in every game "Preparing the shader..." stayed in the bottom-left corner and the shader
-never came; deleting `/data/genplus/cache/gpu-pipelines.bin` fixed it (crt-easymode then built in about 4 seconds). So
-the saved cache made every shader build fail there (most likely one saved by an earlier version), and 2.2.1 started
-the failed build again at the next frame, for good. 2.2.2 does by itself what deleting the file did; it has run in the
-host tests, not yet on that console.
+never came; deleting `/data/genplus/cache/gpu-pipelines.bin` fixed it (the note then showed for about 4 seconds and
+went away). So the saved cache made every shader build fail there (most likely one saved by an earlier version), and
+2.2.1 started the failed build again at the next frame, for good. 2.2.2 does by itself what deleting the file did.
+On that console (4K at 59.94 Hz, Streets of Rage 2) 2.2.2 left 2.2.1's file unread (`boot.log`: "is another
+version's (or damaged): not read, started empty"), built crt-easymode in 0.01 s and saved a new cache; at the next
+start it read that cache back, and 14 shaders were built when picked, each in 0.13 s or less (crt-guest-advanced-ntsc,
+19 passes, included). Dropping a cache of 2.2.2's own that makes a build fail, and the failure message, have run only
+in the host tests (that console no longer has a bad cache to try them with).
 - The cache file now carries the version of the app that wrote it (its GPU driver is linked inside): another version's
   file, 2.2.1's included, is not read, and the cache starts empty. If a build still fails with the saved cache (a
   shader's, or the app's own at start), the cache starts over (the file is removed) and it is built again at once.
@@ -96,8 +102,8 @@ host tests, not yet on that console.
   screen says so once, for a few seconds ("... could not be set up: the picture without a shader (Settings, Shader)",
   in the five languages); it is tried again when it is picked again after another one, or when a game starts.
   `boot.log` gives the reason (`[gpu]` lines, Debug logs on).
-- While a shader is built (a few seconds, the first time only), the plain picture is shown with nothing written on
-  the screen: the "Preparing the shader..." note is gone.
+- While a shader is built (the first time only; on that PS5 a tenth of a second or so for the built-in ones), the
+  plain picture is shown with nothing written on the screen: the "Preparing the shader..." note is gone.
 - 695 host tests.
 
 **2.2.1:** **a card for a game without a cover shows its own system's controller**
