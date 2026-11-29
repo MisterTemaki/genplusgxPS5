@@ -1799,6 +1799,7 @@ int TakeShaderFailed()
 void RetryShader()
 {
 	g.failed_preset = g.retried_preset = -1;
+	g.failed_new = -1; // (a failure from before this game: tried again now)
 }
 
 int ShaderParamCount(int shader)
@@ -2483,15 +2484,16 @@ bool Present(const uint32_t* ui, Rect dirty, bool wait_vsync)
 			g.retried_preset = preset;
 			retry_alone = true;
 		}
-		else if (g.building_preset > 0)
+		else if (g.building_preset > 0 && g.building_preset == preset)
 		{
 			// the plain picture until another shader is picked (not built again at the next frame)
 			OrbisLog("[gpu] shader %s could not be set up: the plain picture, until another shader is picked",
 				ps5slang::PresetAt(g.building_preset).name);
 			g.failed_preset = g.building_preset;
-			if (g.building_preset == preset)
-				g.failed_new = g.building_preset - 1; // (a shader already left in the menu: nothing to say)
+			g.failed_new = g.building_preset - 1;
 		}
+		else if (g.building_preset > 0) // a shader already left in the menu: picking it again builds it again anyway
+			OrbisLog("[gpu] shader %s could not be set up (no longer picked)", ps5slang::PresetAt(g.building_preset).name);
 		g.building_preset = -1;
 	}
 	if (preset == g.failed_preset)

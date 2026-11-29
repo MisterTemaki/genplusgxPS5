@@ -87,8 +87,8 @@ a PS5: the note stayed in the bottom-left corner the whole time a game ran. When
 the plain picture for one frame and started the build again at the next, for good. Now a shader that can't be set up
 is tried once (once more on its own when the shader on screen was still loaded beside it), then the plain picture is
 shown and the screen says so for a few seconds ("... could not be set up: the picture without a shader (Settings,
-Shader)", in the five languages); it is tried again when another shader is picked, or when a game starts. `boot.log`
-gives the reason (`[gpu]` lines, Debug logs on). 689 host tests.
+Shader)", in the five languages); it is tried again when it is picked again after another one, or when a game starts.
+`boot.log` gives the reason (`[gpu]` lines, Debug logs on). 689 host tests.
 
 **2.2.1:** **a card for a game without a cover shows its own system's controller**
 ([issue #4](https://github.com/MisterTemaki/genplusgxPS5/issues/4); thanks to CroCop86 for the report). The card's
@@ -834,7 +834,8 @@ thread of its own while the game goes on with the plain picture, "Preparing the 
 switches to it. What the driver compiled is kept in `/data/genplus/cache/gpu-pipelines.bin` (`boot.log`:
 `[gpu] pipeline cache: N KiB from ...`), so a shader used before loads at once. Deleting the file is safe: it is
 built again. A shader that can't be set up on the console (2.2.2) leaves the plain picture, and the screen says so for a
-few seconds; it is tried again when another shader is picked or a game starts, and `boot.log` says why it failed.
+few seconds; it is tried again when it is picked again after another one or a game starts, and `boot.log` says why it
+failed.
 
 ### Shader parameters
 
