@@ -1718,11 +1718,10 @@ FrameResult RunFrame()
 				ps5video::ShaderName(failed)));
 		}
 	}
-	// a GPU shader being compiled (the first time only: then it comes from the pipeline cache): said on screen
+	// a GPU shader being compiled (the first time only: then it comes from the pipeline cache): the plain picture
+	// meanwhile, without a word on the screen (2.2.2, the user's choice: 2.0 to 2.2.1 said "Preparing the shader...")
 	if (ps5video::ShaderBuilding())
 	{
-		g.osd = Fmt(T("Preparing the shader %s..."), ps5video::ShaderName(cfg.shader));
-		g.osd_until = now + 0.5;
 		g.next_shader_check = now + 2.0; // the plain picture's time is not the shader's
 		ps5video::TakeShaderMs();
 	}

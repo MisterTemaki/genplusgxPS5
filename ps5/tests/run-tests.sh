@@ -1394,14 +1394,24 @@ m = re.search(r'\[perf\] CHD: (\d+) hunk\(s\) read, (\d+) decompressed ahead', o
 sys.exit(0 if m and int(m.group(1)) >= 10 and int(m.group(2)) >= int(m.group(1)) * 3 // 4 else 1)
 PY" "CHD: most hunks decompressed ahead ($(grep -o 'CHD: [0-9]* hunk.*' $T/root/logs/boot.log | head -1))"
 nosan "$T"
-# GPU: a shader built in the background (the plain picture and a message meanwhile), the pipeline cache saved
+# GPU: a shader built in the background (the plain picture meanwhile), the pipeline cache saved
 T=$(newroot t38e)
 $ROM "$T/root/roms/test.md" ntsc >/dev/null
 sed -i 's/^shader=.*/shader=1/' $T/root/genplus-ps5.ini
 rc=$(GENPLUS_HOST_GPU=1 run "$T" "0:0;$(QUITAT 100)" "" "$T/root/roms/test.md")
 expect "[ $rc = 0 ] && grep -q 'built in the background' $T/root/logs/boot.log && [ -s $T/root/cache/gpu-pipelines.bin ]" "GPU: the shader built in the background, the pipeline cache saved (cache/gpu-pipelines.bin)"
 rc=$(GENPLUS_HOST_GPU=1 run "$T" "0:0;$(QUITAT 100)" "" "$T/root/roms/test.md")
-expect "[ $rc = 0 ] && grep -q 'pipeline cache: [0-9]* KiB from' $T/root/logs/boot.log" "GPU: the next start reads the cache back"
+expect "[ $rc = 0 ] && grep -q 'pipeline cache: [1-9][0-9]* KiB from' $T/root/logs/boot.log && head -c 8 $T/root/cache/gpu-pipelines.bin | grep -q GPXPCAC1" "GPU: the next start reads the cache back (2.2.2: tagged with the app's version)"
+# 2.2.2: an earlier version's cache file (on a PS5 every shader build failed with one, until it was deleted): not read
+cp $T/root/cache/gpu-pipelines.bin $T/cache.ok
+tail -c +33 $T/cache.ok >$T/root/cache/gpu-pipelines.bin # (2.2.1's: the driver's data alone, no header)
+rc=$(GENPLUS_HOST_GPU=1 run "$T" "0:0;$(QUITAT 100)" "" "$T/root/roms/test.md")
+expect "[ $rc = 0 ] && grep -q 'pipeline cache: .* is another version.s (or damaged): not read, started empty' $T/root/logs/boot.log && grep -q 'shader crt-easymode built in the background' $T/root/logs/boot.log && ! grep -q 'could not be set up' $T/root/logs/boot.log && head -c 8 $T/root/cache/gpu-pipelines.bin | grep -q GPXPCAC1" "an earlier version's cache file: not read, the shader built, the file written again with the tag"
+# 2.2.2: a cache file of this version that makes the build fail (GENPLUS_HOST_GPU_CACHE_FAILS, as on that PS5): the cache
+# starts over (the file removed) and the shader is built again, at once, with no message
+cp $T/cache.ok $T/root/cache/gpu-pipelines.bin
+rc=$(GENPLUS_HOST_GPU_CACHE_FAILS=1 GENPLUS_HOST_GPU=1 run "$T" "0:0;$(QUITAT 120)" "" "$T/root/roms/test.md")
+expect "[ $rc = 0 ] && grep -q 'could not be set up with the saved pipeline cache: the cache started over' $T/root/logs/boot.log && [ \$(grep -c 'shader crt-easymode built in the background' $T/root/logs/boot.log) = 2 ] && ! grep -q 'could not be set up: the plain picture' $T/root/logs/boot.log" "a cache that makes the build fail: dropped, the shader built again"
 # Settings -> Shader parameters: Right three times on the first one, kept in shader-params.ini, read at the next start
 P="0:0;60:$L3R3;62:0"; f=70
 for i in 1 2 3 4 5; do P="$P;$f:$DOWN;$((f + 2)):0"; f=$((f + 6)); done
@@ -1431,18 +1441,19 @@ sed -i "s/^shader=.*/shader=$((n + 2))/" $T/root/genplus-ps5.ini
 rc=$(GENPLUS_HOST_GPU=1 run "$T" "0:0;$(QUITAT 120)" "100" "$T/root/roms/test.md")
 expect "[ $rc = 0 ] && grep -q 'your preset broken (.*) could not be used: pass 0' $T/root/logs/boot.log && grep -q 'could not be set up: the plain picture' $T/root/logs/boot.log && $CHECK $T/dump/flip00100.ppm 960 540 red >/dev/null" "a broken preset of your own: the log says why, the plain picture, the game goes on"
 # 2.2.2: the frontend gives the shader every frame, and 2.2.1 built a failed one again at once, frame after frame
-# ("Preparing the shader..." on the screen for good, reported on a PS5); now once, a message says so (bottom left, and
-# further right than "Preparing the shader broken..." reaches, so it is that message), and no "too heavy" for it
+# ("Preparing the shader..." on the screen for good, reported on a PS5); now once, a message says so (bottom left), and
+# no "too heavy" for it
 expect "[ \$(grep -c 'shader broken built in the background' $T/root/logs/boot.log) = 1 ] && [ \$(grep -c 'could not be set up' $T/root/logs/boot.log) = 1 ] && ! grep -q 'suggested a lighter one' $T/root/logs/boot.log" "... built once, not again every frame (2.2.1: for good)"
 expect "python3 -c \"import sys; d=open('$T/dump/flip00100.ppm','rb').read().split(b'\\n',3); w=int(d[1].split()[0]); p=d[3]; sys.exit(0 if sum(1 for y in range(990,1040) for x in range(600,1000) if min(p[(y*w+x)*3:(y*w+x)*3+3]) > 200) > 50 else 1)\"" "... and the screen says so"
 nosan "$T"
-# 2.2.2: a shader that takes long to build (as on the console): "Preparing the shader..." while it builds, then gone
+# 2.2.2: a shader that takes long to build (as on the console): the plain picture meanwhile, with nothing on the screen
+# (the user's choice: 2.0 to 2.2.1 said "Preparing the shader...")
 T=$(newroot t38f2)
 $ROM "$T/root/roms/test.md" ntsc >/dev/null
 sed -i "s/^shader=.*/shader=1/" $T/root/genplus-ps5.ini
-rc=$(GENPLUS_HOST_GPU_BUILD_MS=1500 GENPLUS_HOST_REALTIME=1 GENPLUS_HOST_GPU=1 run "$T" "0:0;$(QUITAT 640)" "20,600" "$T/root/roms/test.md")
+rc=$(GENPLUS_HOST_GPU_BUILD_MS=1500 GENPLUS_HOST_REALTIME=1 GENPLUS_HOST_GPU=1 run "$T" "0:0;$(QUITAT 200)" "20" "$T/root/roms/test.md")
 white_bl() { python3 -c "import sys; d=open('$1','rb').read().split(b'\n',3); w=int(d[1].split()[0]); p=d[3]; sys.exit(0 if sum(1 for y in range(990,1040) for x in range(60,250) if min(p[(y*w+x)*3:(y*w+x)*3+3]) > 200) > 50 else 1)"; }
-expect "[ $rc = 0 ] && grep -q 'shader crt-easymode built in the background in [12]\.' $T/root/logs/boot.log && white_bl $T/dump/flip00020.ppm && ! white_bl $T/dump/flip00600.ppm" "a slow build: the note while it builds, gone after (frame 600: after the \"too heavy\" hint lavapipe can earn too)"
+expect "[ $rc = 0 ] && grep -q 'shader crt-easymode built in the background in [12]\.' $T/root/logs/boot.log && ! white_bl $T/dump/flip00020.ppm" "a slow build: no note on the screen while it builds"
 nosan "$T"
 # the shelf drawn by the GPU: the same picture as the CPU's
 T=$(newroot t38g)

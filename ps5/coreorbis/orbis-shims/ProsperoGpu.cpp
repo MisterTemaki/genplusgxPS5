@@ -248,6 +248,7 @@ struct State
 	std::mutex dpool_mx; // the descriptor pool
 	VkCommandPool upload_pool = VK_NULL_HANDLE;
 	size_t pcache_saved = 0; // the size of the cache file last written (or read)
+	bool pcache_loaded = false; // (2.2.2) the cache holds what the file had: a build that fails drops it and goes again
 	ps5::BigThread builder; // a big stack: RADV's shader compiler (ACO) recurses deep, and the SDK's default stack is small
 	std::atomic<bool> building{false};
 	std::atomic<bool> built_ready{false};
@@ -1150,6 +1151,25 @@ std::string PipelineCachePath()
 	return OrbisDir("cache") + "/gpu-pipelines.bin";
 }
 
+// 2.2.2: the cache file starts with this, and the version of the app that wrote it (whose driver is linked inside: a
+// cache of another version's is not read). A cache file of an earlier version made every shader build fail on a PS5
+// ("Preparing the shader..." for good, until the file was deleted).
+const char kCacheMagic[8] = {'G', 'P', 'X', 'P', 'C', 'A', 'C', '1'};
+constexpr size_t kCacheHeader = 32; // the magic, then the version, zero-padded
+
+// a new, empty pipeline cache instead of the one read from the file, which is removed (no build may be running)
+void ResetPipelineCache()
+{
+	if (g.pcache)
+		vkDestroyPipelineCache(g.device, g.pcache, nullptr);
+	g.pcache = VK_NULL_HANDLE;
+	VkPipelineCacheCreateInfo ci = {VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
+	vkCreatePipelineCache(g.device, &ci, nullptr, &g.pcache);
+	g.pcache_saved = 0;
+	g.pcache_loaded = false;
+	remove(PipelineCachePath().c_str());
+}
+
 // the pipeline cache to its file (written whole to a temporary file first)
 void SavePipelineCache()
 {
@@ -1166,7 +1186,10 @@ void SavePipelineCache()
 	FILE* f = fopen(tmp.c_str(), "wb");
 	if (!f)
 		return;
-	const bool ok = fwrite(data.data(), 1, n, f) == n;
+	char head[kCacheHeader] = {};
+	memcpy(head, kCacheMagic, sizeof(kCacheMagic));
+	snprintf(head + sizeof(kCacheMagic), kCacheHeader - sizeof(kCacheMagic), "%s", GENPLUS_PS5_VERSION);
+	const bool ok = fwrite(head, 1, kCacheHeader, f) == kCacheHeader && fwrite(data.data(), 1, n, f) == n;
 	if (fclose(f) == 0 && ok && rename(tmp.c_str(), path.c_str()) == 0)
 	{
 		g.pcache_saved = n;
@@ -1199,7 +1222,13 @@ void StartBuild(int preset)
 		if (const char* e = getenv("GENPLUS_HOST_GPU_BUILD_MS"))
 			std::this_thread::sleep_for(std::chrono::milliseconds(std::max(0, atoi(e))));
 #endif
-		if (!BuildChain(*c, preset, false))
+		bool fail = false;
+#ifndef __PROSPERO__
+		// host tests: GENPLUS_HOST_GPU_CACHE_FAILS=1 fails every build while the cache holds what the file had (as an
+		// earlier version's file did on a PS5)
+		fail = getenv("GENPLUS_HOST_GPU_CACHE_FAILS") && g.pcache_loaded;
+#endif
+		if (fail || !BuildChain(*c, preset, false))
 		{
 			FreeChain(*c);
 			delete c;
@@ -2100,33 +2129,52 @@ bool Init(int ui_w, int ui_h, bool offscreen, int out_w, int out_h)
 	}
 	if (ok)
 	{
-		// the pipelines built before (the driver checks the header: another driver or GPU starts empty)
+		// the pipelines built before (the driver checks its own header: another GPU starts empty; ours, before it, the
+		// app's version: the driver is linked inside it, and an earlier version's file made a PS5's builds fail)
 		std::vector<uint8_t> data;
+		bool other = false;
 		if (FILE* f = fopen(PipelineCachePath().c_str(), "rb"))
 		{
 			fseek(f, 0, SEEK_END);
 			const long n = ftell(f);
 			fseek(f, 0, SEEK_SET);
-			if (n > 0 && n < (64 << 20))
+			if (n > long(kCacheHeader) && n < (64 << 20))
 			{
 				data.resize(size_t(n));
 				if (fread(data.data(), 1, data.size(), f) != data.size())
 					data.clear();
 			}
 			fclose(f);
+			char version[kCacheHeader] = {};
+			snprintf(version, sizeof(version) - sizeof(kCacheMagic), "%s", GENPLUS_PS5_VERSION);
+			if (data.size() > kCacheHeader && !memcmp(data.data(), kCacheMagic, sizeof(kCacheMagic)) &&
+				!memcmp(data.data() + sizeof(kCacheMagic), version, kCacheHeader - sizeof(kCacheMagic)))
+				data.erase(data.begin(), data.begin() + kCacheHeader);
+			else
+			{
+				other = true; // an earlier version's (or a damaged one): not read, written over at the next save
+				data.clear();
+			}
 		}
 		VkPipelineCacheCreateInfo ci = {VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
 		ci.initialDataSize = data.size();
 		ci.pInitialData = data.empty() ? nullptr : data.data();
 		if (vkCreatePipelineCache(g.device, &ci, nullptr, &g.pcache) == VK_SUCCESS)
+		{
 			g.pcache_saved = data.size();
+			g.pcache_loaded = !data.empty();
+		}
 		else
 		{
 			ci.initialDataSize = 0;
 			ci.pInitialData = nullptr;
 			vkCreatePipelineCache(g.device, &ci, nullptr, &g.pcache);
 		}
-		OrbisLog("[gpu] pipeline cache: %zu KiB from %s", data.size() >> 10, PipelineCachePath().c_str());
+		if (other)
+			OrbisLog("[gpu] pipeline cache: %s is another version's (or damaged): not read, started empty",
+				PipelineCachePath().c_str());
+		else
+			OrbisLog("[gpu] pipeline cache: %zu KiB from %s", data.size() >> 10, PipelineCachePath().c_str());
 	}
 	if (ok && g.timestamps)
 	{
@@ -2473,6 +2521,14 @@ bool Present(const uint32_t* ui, Rect dirty, bool wait_vsync)
 			OrbisLog("[gpu] shader %s: %d pass(es)", ps5slang::PresetAt(g.game_chain.preset).name,
 				int(g.game_chain.passes.size()));
 			SavePipelineCache();
+		}
+		else if (g.building_preset > 0 && g.building_preset == preset && g.pcache_loaded)
+		{
+			// the cache read from the file may be what failed (a PS5's builds all failed with an earlier version's,
+			// until the file was deleted): an empty one instead, the file removed, and the shader built again
+			ResetPipelineCache();
+			OrbisLog("[gpu] shader %s could not be set up with the saved pipeline cache: the cache started over (%s "
+					 "removed), the shader built again", ps5slang::PresetAt(preset).name, PipelineCachePath().c_str());
 		}
 		else if (g.building_preset > 0 && g.building_preset == preset && g.game_chain.preset > 1 &&
 				 g.retried_preset != preset)

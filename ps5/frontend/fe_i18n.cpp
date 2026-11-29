@@ -292,8 +292,6 @@ const Entry kTable[] = {
 		"Impossible de charger l'état", "Spielstand konnte nicht geladen werden"},
 	{"State saved to slot %d", "Estado guardado en la ranura %d", "Estado salvo no slot %d",
 		"État sauvegardé dans l'emplacement %d", "Spielstand auf Platz %d gespeichert"},
-	{"Preparing the shader %s...", "Preparando el shader %s...", "Preparando o shader %s...",
-		"Préparation du shader %s...", "Shader %s wird vorbereitet..."},
 	{"%s could not be set up: the picture without a shader (Settings, Shader)",
 		"No se pudo preparar %s: la imagen sin shader (Ajustes, Shader)",
 		"Não foi possível preparar %s: a imagem sem shader (Configurações, Shader)",
