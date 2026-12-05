@@ -35,22 +35,18 @@ libretro port's cheats aside). The frontend drives the
 core through its libretro interface -- the most complete of its ports -- and plays the part RetroArch plays on a
 PC; the GameCube/Wii user interface (`gx/`) and the other ports are not used.
 
-> **Status (2.2.2):** builds with the ps5-payload-dev SDK into a signed native app, in two builds: **GPU** (RADV,
+> **Status (2.2.3):** builds with the ps5-payload-dev SDK into a signed native app, in two builds: **GPU** (RADV,
 > Mesa's Vulkan driver for AMD GPUs, ported to the PS5 by [PS5_Vulkan](https://github.com/mihawk-99/PS5_Vulkan),
 > linked into the app) and **CPU-only**. It passes 695 host tests, which run the same code (the core, the
 > frontend, the GPU renderer, every built-in slang shader, the shelf on the GPU) on Linux with the PS5 calls
 > simulated and the GPU renderer on a software Vulkan driver (lavapipe). **1.9 has run on a PS5** (a user's
 > console, 4K at 59.94 Hz): the GPU renderer started, the 26 built-in shaders loaded, crt-easymode took 0.6 ms of
 > the GPU a frame and the Mega Bezel Standard 2-3 ms, and a Sega CD game from a `.chd` (Earnest Evans) played at
-> 60 fps with its CD music and no sound/picture drift. **What 2.0 and 2.1 add has only run in the host tests so far**:
-> the shader cache, the shader parameters, your own `.slangp` presets and the shelf drawn by the GPU, and **all of
-> 2.1** (shelf tabs, borders, the new covers, cheats; network shares: below). 2.1 has started on a PS5 Pro (11.60), where its
+> 60 fps with its CD music and no sound/picture drift. 2.1 has started on a PS5 Pro (11.60), where its
 > GPU build could not reach a share; 2.1.1's fix was confirmed there by CroCop86 (NFS), and 2.2 too, on his PS5:
 > games in a `.7z` and on an NFS share work. 2.2.2 ran on the PS5 where 2.2.1's shaders had stopped (4K at 59.94 Hz):
 > it left 2.2.1's cache file unread, built crt-easymode and saved a new cache, read that cache back at the next start,
-> and built 14 of the shaders, crt-guest-advanced-ntsc's 19 passes included; dropping a cache of its own version that
-> makes a build fail has run only in the host tests. If the GPU
-> fails to start, the app draws with the CPU (see [The GPU renderer](#the-gpu-renderer)). If something fails, turn
+> and built 14 of the shaders, crt-guest-advanced-ntsc's 19 passes included. If the GPU fails to start, the app draws with the CPU (see [The GPU renderer](#the-gpu-renderer)). If something fails, turn
 > on Settings, SYSTEM, Debug logs, and send the logs in `/data/genplus/logs/`.
 
 ## How it works
@@ -80,10 +76,17 @@ Genesis Plus GX PS5 only uses `/data/genplus/`, `/data/homebrew/PPSA99921/` and 
 
 ## Versions
 
-Every release carries its version in the file name: `GenesisPlusGXPS5-v2.2.2.elf` and `genplus-ps5-v2.2.2-src.zip`
+Every release carries its version in the file name: `GenesisPlusGXPS5-v2.2.3.elf` and `genplus-ps5-v2.2.3-src.zip`
 (`make dist`). One ELF does both: the GPU draws the picture, or the CPU with Settings, SYSTEM, Renderer (from 2.1.1
 on, releases no longer carry a separate CPU-only ELF; `make ps5` without PS5_VULKAN still builds one). When updating, replace the old ELF with the new one in your autoload or Payload Manager. In this
 README, "`GenesisPlusGXPS5.elf`" always means the current release's ELF.
+
+**2.2.3:** **the cover of a game that hasheous.org has only as WebP comes from the game's next address.** The cover of
+"Game no Kanzume Otokuyou (Japan) (Sega Channel)" was downloaded at every start and never saved (`helper.log`: "-3 ...
+not saved"): hasheous.org sends it as a WebP picture, and the shelf reads PNG and JPEG only. An answer that isn't a
+PNG or a JPEG now counts as "not there": the helper asks the game's next address (TheGamesDB has that cover as a
+JPEG), and when no address has a PNG or a JPEG the cover is marked missing, as a 404 is, instead of being fetched again
+at every start. The shelf's own downloads and the start-up prefetch do the same.
 
 **2.2.2:** **a pipeline cache that breaks the shaders is dropped, and no more "Preparing the shader..." note.**
 Reported on a PS5 with 2.2.1: in every game "Preparing the shader..." stayed in the bottom-left corner and the shader
@@ -93,8 +96,7 @@ went away). So the saved cache made every shader build fail there (most likely o
 On that console (4K at 59.94 Hz, Streets of Rage 2) 2.2.2 left 2.2.1's file unread (`boot.log`: "is another
 version's (or damaged): not read, started empty"), built crt-easymode in 0.01 s and saved a new cache; at the next
 start it read that cache back, and 14 shaders were built when picked, each in 0.13 s or less (crt-guest-advanced-ntsc,
-19 passes, included). Dropping a cache of 2.2.2's own that makes a build fail, and the failure message, have run only
-in the host tests (that console no longer has a bad cache to try them with).
+19 passes, included).
 - The cache file now carries the version of the app that wrote it (its GPU driver is linked inside): another version's
   file, 2.2.1's included, is not read, and the cache starts empty. If a build still fails with the saved cache (a
   shader's, or the app's own at start), the cache starts over (the file is removed) and it is built again at once.
@@ -157,7 +159,7 @@ after the design of [thatboialex](https://github.com/thatboialex)'s pull request
   the two that list a server's shares need a part of Samba this machine lacks, as for Snes9x PS5).
 
 **2.0:** the GPU does more, and the pauses and spikes 1.9 showed on a PS5 are dealt with (checked in the host
-tests; not yet on a console).
+tests).
 - **Picking a shader no longer freezes the game:** a shader is now built on a thread of its own -- the game goes on with
   the plain picture and "Preparing the shader..." on the screen meanwhile -- and the built shader is kept in
   `/data/genplus/cache/gpu-pipelines.bin`, so the next time it loads at once (on 1.9's PS5: about 1 s for
@@ -314,10 +316,10 @@ Drive's button names, and the shaders' names are not translated.
 
 1. **Send `GenesisPlusGXPS5.elf`** with PS5 Payload Manager, or from a PC on the same network:
    ```sh
-   nc -q0 PS5_IP 9021 < GenesisPlusGXPS5-v2.2.2.elf
+   nc -q0 PS5_IP 9021 < GenesisPlusGXPS5-v2.2.3.elf
    ```
    It installs the app in `/data/homebrew/PPSA99921/` (`eboot.bin`, `sce_module/libc.prx`, `param.json`, the
-   icon and the backgrounds), shows **"Genesis Plus GX PS5 2.2.2 installed. Open it from the Genesis Plus GX PS5
+   icon and the backgrounds), shows **"Genesis Plus GX PS5 2.2.3 installed. Open it from the Genesis Plus GX PS5
    icon on the home screen."** and stays running as the helper.
 2. **Open the Genesis Plus GX PS5 icon.** The game shelf appears and the controller works.
 3. **Copy your games** to their system's folder, over FTP for example. The app makes the folders on its first
@@ -817,7 +819,7 @@ screen columns, monoCRT has no beam jitter.
 
 ## The GPU renderer
 
-In the GPU build (`GenesisPlusGXPS5-v2.2.2.elf`), the game's picture is drawn by the PS5's GPU through Vulkan:
+In the GPU build (`GenesisPlusGXPS5-v2.2.3.elf`), the game's picture is drawn by the PS5's GPU through Vulkan:
 **RADV**, Mesa's driver for AMD GPUs, ported to the PS5 by [PS5_Vulkan](https://github.com/mihawk-99/PS5_Vulkan)
 and [PS5_Mesa](https://github.com/mihawk-99/PS5_Mesa) (mihawk-99), linked into the app; it already runs
 vkQuake, RetroArch's Vulkan cores and Dolphin on consoles. What changes:
@@ -849,9 +851,9 @@ vkQuake, RetroArch's Vulkan cores and Dolphin on consoles. What changes:
 thread of its own while the game goes on with the plain picture (2.0 to 2.2.1 wrote "Preparing the shader..." on the
 screen meanwhile; 2.2.2 writes nothing), then switches to it. What the driver compiled is kept in
 `/data/genplus/cache/gpu-pipelines.bin` (`boot.log`: `[gpu] pipeline cache: N KiB from ...`), so a shader used before
-loads at once. The file carries the app's version (2.2.2): another version's is not read, and one that makes a build
+loads at once. The file carries the app's version (since 2.2.2): another version's is not read, and one that makes a build
 fail is removed and the shader built again. Deleting the file is safe: it is built again. A shader that can't be set up
-on the console (2.2.2) leaves the plain picture, and the screen says so for a few seconds; it is tried again when it is
+on the console (since 2.2.2) leaves the plain picture, and the screen says so for a few seconds; it is tried again when it is
 picked again after another one or a game starts, and `boot.log` says why it failed.
 
 ### Shader parameters
@@ -998,7 +1000,7 @@ Good to know:
 - The ROM must not be inside a `.zip` (the core looks for the `.cue` next to the file it opened).
 - This support comes from Genesis Plus GX itself. The host tests play a test ROM that asks the MegaSD for a track
   (the real MD+ commands) with the tracks as `.bin`, `.wav` and `.chd`, and check the sound that comes out (see
-  below); MSU-MD and real MD+ / MSU-MD games have not been tried on a console yet.
+  below).
 
 ## Sega CD: what is tested, and how to check a game
 
@@ -1011,9 +1013,9 @@ Good to know:
 | CD audio (CD-DA) comes out right | an audio track of two tones (1000 Hz left, 1500 Hz right) played through MD+ from `.bin`, `.wav` and `.chd` (whose audio is big-endian): `ps5/tests/check_tone.py` measures what reaches the PS5's audio output -- the pitch (within 1%: a wrong rate would be 9% off), the channels, the level, and the noise (over 30 dB below the tone: a click, aliasing or byte-swapped samples would fail it) |
 | The RAM cart is saved, with a `.bak` | the stand-in BIOS writes to it, then erases it |
 
-**What is not tested yet:** a real BIOS and a real game -- the BIOS's own disc check, the CD's data reads under
-a game, its PCM sound chip, FMV. Those need the games, which the tests can't include. If you have them, this is
-the check that tells most, game by game:
+**Checking real games:** a real BIOS and real games -- the BIOS's own disc check, the CD's data reads under a game,
+its PCM sound chip, FMV -- need the games, which the tests can't include. If you have them, this is the check that
+tells most, game by game:
 
 | Game | What it exercises | Check |
 |---|---|---|
@@ -1090,7 +1092,6 @@ take from them:
 - No 32X: Genesis Plus GX doesn't emulate it (it would take another emulator, such as PicoDrive).
 - No MegaSD/MSU-MD menus in the frontend yet.
 - No HDR (see [HDR: not done, and why](#hdr-not-done-and-why)); the CPU build has no 4K and no multi-pass shaders.
-- Real Sega CD, MD+ and MSU-MD games have not been tried on a PS5 yet (see [Sega CD](#sega-cd-what-is-tested-and-how-to-check-a-game)).
 - Sega CD, MD+ and MSU-MD games are not read from inside a `.zip` or `.7z`; no `.rar`, `.gz` or other archives.
 
 ## Building

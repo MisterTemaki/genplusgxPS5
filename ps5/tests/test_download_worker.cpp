@@ -33,10 +33,12 @@ int g_checked = 0;
 		}                                                                                          \
 	} while (0)
 
-// Answers from a table: address -> status. 200 gives a PNG's first bytes.
+// Answers from a table: address -> status. 200 gives a PNG's first bytes, or a WebP for the addresses in `webp`
+// (2.2.3: hasheous.org answers some covers so; 4 KiB, more than a libretro-thumbnails link could be).
 struct FakeHttp : fe::HttpClient
 {
 	std::map<std::string, int> status;
+	std::map<std::string, bool> webp;
 	std::vector<std::string> asked;
 	bool offline = false;
 	int Get(const std::string& url, std::vector<uint8_t>& out, size_t) override
@@ -47,7 +49,13 @@ struct FakeHttp : fe::HttpClient
 		const auto it = status.find(url);
 		const int s = it == status.end() ? 200 : it->second;
 		out.clear();
-		if (s == 200)
+		if (s == 200 && webp.count(url))
+		{
+			out.assign(4096, 0);
+			memcpy(out.data(), "RIFF", 4);
+			memcpy(out.data() + 8, "WEBPVP8 ", 8);
+		}
+		else if (s == 200)
 			out = {0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a, 'x', 'y'};
 		return s;
 	}
@@ -142,6 +150,37 @@ int main()
 	Write(borders + "/priority.txt", "MegaDrive/Gone (USA).png\thttp://h/gone\n# changed\n");
 	Drain(worker);
 	CHECK(fake->asked.empty(), "and the border is not asked for again");
+
+	// 2.2.3: a cover the first address has only as WebP: the next address gives it (the shelf reads PNG and JPEG only)
+	Write(covers + "/priority.txt", "MegaDrive/Kanzume.png\thttp://hasheous/k\thttp://tgdb/k\n");
+	fake->webp["http://hasheous/k"] = true;
+	fake->asked.clear();
+	Drain(worker);
+	CHECK((fake->asked == std::vector<std::string>{"http://hasheous/k", "http://tgdb/k"}) && Read(covers + "/MegaDrive/Kanzume.png").compare(0, 4, "\x89PNG") == 0 &&
+			!Exists(covers + "/MegaDrive/Kanzume.missing"),
+		"a WebP answer: the next address is asked, and its PNG is saved");
+	fake->asked.clear();
+	Write(covers + "/priority.txt", "MegaDrive/Kanzume.png\thttp://hasheous/k\thttp://tgdb/k\n# changed\n");
+	Drain(worker);
+	CHECK(fake->asked.empty(), "and it is not fetched again");
+	// ... and when no address has a PNG or a JPEG: marked missing as a 404 is, not fetched again at every start
+	Write(covers + "/priority.txt", "MegaDrive/OnlyWebp.png\thttp://hasheous/w\thttp://tgdb/w\n");
+	fake->webp["http://hasheous/w"] = true;
+	fake->status["http://tgdb/w"] = 404;
+	fake->asked.clear();
+	Drain(worker);
+	CHECK(fake->asked.size() == 2 && Exists(covers + "/MegaDrive/OnlyWebp.missing") && !Exists(covers + "/MegaDrive/OnlyWebp.png"),
+		"WebP, then a 404: <name>.missing, no file");
+	Write(covers + "/priority.txt", "MegaDrive/WebpOnly.png\thttp://hasheous/x\n");
+	fake->webp["http://hasheous/x"] = true;
+	fake->asked.clear();
+	Drain(worker);
+	CHECK(fake->asked.size() == 1 && Read(covers + "/MegaDrive/WebpOnly.missing") == "http://hasheous/x\n" && !Exists(covers + "/MegaDrive/WebpOnly.png"),
+		"a single address with only a WebP: <name>.missing with the address");
+	fake->asked.clear();
+	Write(covers + "/priority.txt", "MegaDrive/WebpOnly.png\thttp://hasheous/x\n# changed\n");
+	Drain(worker);
+	CHECK(fake->asked.empty(), "and it is not asked for again");
 
 	// a server error: tried once, not again within ten minutes, no marker
 	Write(borders + "/priority.txt", "MegaDrive/Sick (USA).png\thttp://h/sick\n");

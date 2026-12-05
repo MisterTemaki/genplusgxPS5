@@ -66,7 +66,10 @@ int FetchOne(HttpClient& http, std::string url, const std::string& label, std::v
 
 int FetchCoverUrl(HttpClient& http, std::string urls, const std::string& label, std::vector<uint8_t>& data)
 {
-	// several addresses, tab-separated (CoverUrlFor): the first that has an image; 404 only when none has
+	// several addresses, tab-separated (CoverUrlFor): the first that has an image; 404 only when none has.
+	// 2.2.3: an answer that isn't a PNG or a JPEG (hasheous.org sends some covers as WebP, which the shelf can't read)
+	// counts as "not there": the next address is asked, and when none has an image the cover is a 404, marked missing
+	// like one (before, such an answer stopped the search and was fetched again at every start).
 	int status = -1;
 	size_t start = 0;
 	while (start <= urls.size())
@@ -79,10 +82,18 @@ int FetchCoverUrl(HttpClient& http, std::string urls, const std::string& label, 
 		if (url.empty())
 			continue;
 		status = FetchOne(http, url, label, data);
+		if (status == -3)
+		{
+			const bool webp = data.size() >= 12 && memcmp(data.data(), "RIFF", 4) == 0 && memcmp(data.data() + 8, "WEBP", 4) == 0;
+			OrbisLog("[covers] %s: %s is not a PNG or JPEG (%s, %zu bytes)%s", label.c_str(), url.c_str(),
+				webp ? "WebP" : "another format", data.size(), start <= urls.size() ? ": the next address" : "");
+			data.clear();
+			continue;
+		}
 		if (status != 404)
 			return status; // an image, or a failure that isn't "not there" (offline...): no use asking further
 	}
-	return status;
+	return status == -3 ? 404 : status;
 }
 
 bool SafeCoverFile(const std::string& f)
