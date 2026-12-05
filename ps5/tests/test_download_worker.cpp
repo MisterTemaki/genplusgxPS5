@@ -193,7 +193,7 @@ int main()
 	CHECK(fake->asked.size() == 2 && !Exists(covers + "/MegaDrive/WebpSick.missing") && !Exists(covers + "/MegaDrive/WebpSick.png"),
 		"WebP, then a 500: no marker, no file");
 	// ... a small WebP or an error text is no libretro-thumbnails link: not followed as a file name, the next address
-	// is asked (here a 403 for the made-up name would have stopped the search)
+	// is asked (before, the made-up name was asked for, and this fake answers any address it doesn't know with a PNG)
 	const std::string small_webp("RIFF\x20\0\0\0WEBPVP8 \x14\0\0\0", 20);
 	fake->body["http://hasheous/m"] = small_webp + std::string(40, '\x01');
 	fake->body["http://tgdb/m"] = "{\"code\":403,\"status\":\"forbidden.png\"}\x01";

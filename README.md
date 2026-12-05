@@ -86,10 +86,11 @@ README, "`GenesisPlusGXPS5.elf`" always means the current release's ELF.
 not saved"): hasheous.org sends it as a WebP picture, and the shelf reads PNG and JPEG only. An answer that isn't a
 PNG or a JPEG now counts as "not there": the helper asks the game's next address (TheGamesDB has that cover as a
 JPEG), and when no address has a PNG or a JPEG the cover is marked missing, as a 404 is, instead of being fetched again
-at every start. The shelf's own downloads and the start-up prefetch do the same. Two related cases: only an answer
-that reads as a file name ending in `.png` or `.jpg` is followed as a libretro-thumbnails link (a small WebP or an
-error text from another site is not taken for one), and an empty answer is a glitch, not "not there": the next address
-is asked, and if none has the cover it is fetched again later, not marked missing.
+at every start. The shelf's own downloads and the start-up prefetch do the same. Two related cases: libretro-thumbnails
+keeps some covers as a small file that only names another file, and only an answer that reads as such a name (ending in
+`.png` or `.jpg`) is followed now, so a small WebP or an error text from another site isn't taken for one; and an empty
+answer is taken for a glitch, not for a missing cover: the next address is asked, and if none has the cover it is
+fetched again later, not marked missing.
 
 **2.2.2:** **a pipeline cache that breaks the shaders is dropped, and no more "Preparing the shader..." note.**
 Reported on a PS5 with 2.2.1: in every game "Preparing the shader..." stayed in the bottom-left corner and the shader
