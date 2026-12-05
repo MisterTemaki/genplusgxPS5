@@ -69,6 +69,12 @@ bool Building()
 {
 	return false;
 }
+// 2.2.2's failed-shader calls (ProsperoVideo.cpp calls them; 2.2.2 left them out here, so this test no longer linked)
+int TakeShaderFailed()
+{
+	return -1;
+}
+void RetryShader() {}
 } // namespace ps5gpu
 
 using namespace ps5video;
