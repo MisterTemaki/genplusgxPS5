@@ -7,6 +7,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -38,6 +39,29 @@ bool WriteFileAtomicTo(const std::string& path, const std::vector<uint8_t>& data
 
 namespace
 {
+// The file name a libretro-thumbnails git symlink holds ("Donkey Kong Country (USA).png"), or "" when the answer
+// isn't one: more than 512 bytes, a byte that isn't printable text, or a name not ending in .png or .jpg
+// (2.2.3: a small WebP, or a JSON or text error from another address, is no link to follow).
+std::string LinkTarget(const std::vector<uint8_t>& data)
+{
+	if (data.empty() || data.size() > 512)
+		return "";
+	std::string target(data.begin(), data.end());
+	while (!target.empty() && (target.back() == '\n' || target.back() == '\r' || target.back() == ' '))
+		target.pop_back();
+	for (const char c : target)
+		if (static_cast<unsigned char>(c) < 0x20 || c == 0x7f)
+			return "";
+	const size_t slash = target.find_last_of('/');
+	if (slash != std::string::npos)
+		target = target.substr(slash + 1);
+	auto ends = [&](const char* ext) {
+		const size_t n = strlen(ext);
+		return target.size() > n && strcasecmp(target.c_str() + target.size() - n, ext) == 0;
+	};
+	return ends(".png") || ends(".jpg") ? target : "";
+}
+
 int FetchOne(HttpClient& http, std::string url, const std::string& label, std::vector<uint8_t>& data)
 {
 	int status = http.Get(url, data);
@@ -45,13 +69,8 @@ int FetchOne(HttpClient& http, std::string url, const std::string& label, std::v
 	// file ("Donkey Kong Country (USA).png"), which sits in the same folder. Follow up to two of them.
 	for (int hop = 0; hop < 2 && status == 200 && !IsImage(data); hop++)
 	{
-		std::string target(data.begin(), data.end());
-		while (!target.empty() && (target.back() == '\n' || target.back() == '\r' || target.back() == ' '))
-			target.pop_back();
-		const size_t slash = target.find_last_of('/');
-		if (slash != std::string::npos)
-			target = target.substr(slash + 1);
-		if (target.empty() || data.size() > 512)
+		const std::string target = LinkTarget(data);
+		if (target.empty())
 			break;
 		const size_t dir_end = url.find_last_of('/');
 		url = url.substr(0, dir_end + 1) + UrlEncode(target);
@@ -69,8 +88,11 @@ int FetchCoverUrl(HttpClient& http, std::string urls, const std::string& label, 
 	// several addresses, tab-separated (CoverUrlFor): the first that has an image; 404 only when none has.
 	// 2.2.3: an answer that isn't a PNG or a JPEG (hasheous.org sends some covers as WebP, which the shelf can't read)
 	// counts as "not there": the next address is asked, and when none has an image the cover is a 404, marked missing
-	// like one (before, such an answer stopped the search and was fetched again at every start).
+	// like one (before, such an answer stopped the search and was fetched again at every start). An empty answer is
+	// a glitch, not "not there": the next address is asked too, but when none has an image it is a failure (-1, asked
+	// again later, no marker).
 	int status = -1;
+	bool glitch = false;
 	size_t start = 0;
 	while (start <= urls.size())
 	{
@@ -84,15 +106,19 @@ int FetchCoverUrl(HttpClient& http, std::string urls, const std::string& label, 
 		status = FetchOne(http, url, label, data);
 		if (status == -3)
 		{
+			const bool more = start < urls.size() && urls.find_first_not_of('\t', start) != std::string::npos;
 			const bool webp = data.size() >= 12 && memcmp(data.data(), "RIFF", 4) == 0 && memcmp(data.data() + 8, "WEBP", 4) == 0;
+			glitch = glitch || data.empty();
 			OrbisLog("[covers] %s: %s is not a PNG or JPEG (%s, %zu bytes)%s", label.c_str(), url.c_str(),
-				webp ? "WebP" : "another format", data.size(), start <= urls.size() ? ": the next address" : "");
+				data.empty() ? "an empty answer" : webp ? "WebP" : "another format", data.size(), more ? ": the next address" : "");
 			data.clear();
 			continue;
 		}
 		if (status != 404)
 			return status; // an image, or a failure that isn't "not there" (offline...): no use asking further
 	}
+	if (glitch)
+		return -1;
 	return status == -3 ? 404 : status;
 }
 

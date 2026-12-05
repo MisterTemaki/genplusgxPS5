@@ -39,6 +39,7 @@ struct FakeHttp : fe::HttpClient
 {
 	std::map<std::string, int> status;
 	std::map<std::string, bool> webp;
+	std::map<std::string, std::string> body; // an answer of these bytes instead (a small WebP, an error text, a link, nothing)
 	std::vector<std::string> asked;
 	bool offline = false;
 	int Get(const std::string& url, std::vector<uint8_t>& out, size_t) override
@@ -49,7 +50,9 @@ struct FakeHttp : fe::HttpClient
 		const auto it = status.find(url);
 		const int s = it == status.end() ? 200 : it->second;
 		out.clear();
-		if (s == 200 && webp.count(url))
+		if (body.count(url))
+			out.assign(body[url].begin(), body[url].end());
+		else if (s == 200 && webp.count(url))
 		{
 			out.assign(4096, 0);
 			memcpy(out.data(), "RIFF", 4);
@@ -181,6 +184,54 @@ int main()
 	Write(covers + "/priority.txt", "MegaDrive/WebpOnly.png\thttp://hasheous/x\n# changed\n");
 	Drain(worker);
 	CHECK(fake->asked.empty(), "and it is not asked for again");
+	// ... a WebP, then a server error: no marker (asked again later), as a 500 alone
+	Write(covers + "/priority.txt", "MegaDrive/WebpSick.png\thttp://hasheous/s\thttp://tgdb/s\n");
+	fake->webp["http://hasheous/s"] = true;
+	fake->status["http://tgdb/s"] = 500;
+	fake->asked.clear();
+	Drain(worker);
+	CHECK(fake->asked.size() == 2 && !Exists(covers + "/MegaDrive/WebpSick.missing") && !Exists(covers + "/MegaDrive/WebpSick.png"),
+		"WebP, then a 500: no marker, no file");
+	// ... a small WebP or an error text is no libretro-thumbnails link: not followed as a file name, the next address
+	// is asked (here a 403 for the made-up name would have stopped the search)
+	const std::string small_webp("RIFF\x20\0\0\0WEBPVP8 \x14\0\0\0", 20);
+	fake->body["http://hasheous/m"] = small_webp + std::string(40, '\x01');
+	fake->body["http://tgdb/m"] = "{\"code\":403,\"status\":\"forbidden.png\"}\x01";
+	Write(covers + "/priority.txt", "MegaDrive/SmallWebp.png\thttp://hasheous/m\thttp://tgdb/m\thttp://h/m\n");
+	fake->asked.clear();
+	Drain(worker);
+	CHECK((fake->asked == std::vector<std::string>{"http://hasheous/m", "http://tgdb/m", "http://h/m"}) &&
+			Read(covers + "/MegaDrive/SmallWebp.png").compare(0, 4, "\x89PNG") == 0,
+		"a small WebP and a binary error text: no link followed, each address asked once, the third one's PNG saved");
+	fake->body["http://hasheous/j"] = "{\"error\":\"not found\"}";
+	fake->status["http://tgdb/j"] = 404;
+	Write(covers + "/priority.txt", "MegaDrive/JsonErr.png\thttp://hasheous/j\thttp://tgdb/j\n");
+	fake->asked.clear();
+	Drain(worker);
+	CHECK(fake->asked.size() == 2 && Exists(covers + "/MegaDrive/JsonErr.missing"),
+		"a JSON error text (no .png or .jpg name): not followed, then a 404: <name>.missing");
+	// ... a real link (a printable name ending in .png) is still followed, in the same folder
+	fake->body["http://lr/Named_Boxarts/Alias%20(USA).png"] = "Alias (Europe).png\n";
+	Write(covers + "/priority.txt", "MegaDrive/Alias (USA).png\thttp://lr/Named_Boxarts/Alias%20(USA).png\n");
+	fake->asked.clear();
+	Drain(worker);
+	CHECK(fake->asked.size() == 2 && fake->asked[1] == "http://lr/Named_Boxarts/Alias%20%28Europe%29.png" &&
+			Read(covers + "/MegaDrive/Alias (USA).png").compare(0, 4, "\x89PNG") == 0,
+		"a link's name is followed in its folder and the real file saved");
+	// ... an empty answer is a glitch: the next address is asked, but with no image anywhere no marker (asked again later)
+	fake->body["http://hasheous/e"] = "";
+	fake->status["http://tgdb/e"] = 404;
+	Write(covers + "/priority.txt", "MegaDrive/Empty.png\thttp://hasheous/e\thttp://tgdb/e\n");
+	fake->asked.clear();
+	Drain(worker);
+	CHECK(fake->asked.size() == 2 && !Exists(covers + "/MegaDrive/Empty.missing") && !Exists(covers + "/MegaDrive/Empty.png"),
+		"an empty answer, then a 404: no marker, no file");
+	fake->body["http://hasheous/f"] = "";
+	Write(covers + "/priority.txt", "MegaDrive/EmptyThenPng.png\thttp://hasheous/f\thttp://tgdb/f\n");
+	fake->asked.clear();
+	Drain(worker);
+	CHECK(fake->asked.size() == 2 && Read(covers + "/MegaDrive/EmptyThenPng.png").compare(0, 4, "\x89PNG") == 0,
+		"an empty answer, then a PNG: saved");
 
 	// a server error: tried once, not again within ten minutes, no marker
 	Write(borders + "/priority.txt", "MegaDrive/Sick (USA).png\thttp://h/sick\n");
