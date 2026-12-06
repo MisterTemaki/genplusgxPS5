@@ -62,6 +62,8 @@ const uint32_t kAccent = Rgb(150, 125, 255);
 const uint32_t kSel = Rgb(78, 62, 170);
 const uint32_t kText = Rgb(235, 235, 245);
 const uint32_t kDim = Rgb(150, 150, 175);
+const uint32_t kGood = Rgb(120, 230, 150); // 2.3.0: the Netplay screen's messages (fe_ui.h's colours)
+const uint32_t kBad = Rgb(255, 130, 130);
 
 double Now()
 {
