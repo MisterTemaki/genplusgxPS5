@@ -697,5 +697,8 @@ unsigned long long blip_get_offset( const blip_t* m )
 
 void blip_set_offset( blip_t* m, unsigned long long offset )
 {
+	/* never past the buffer's end (an offset from another console: blip_add_delta writes there) */
+	if ( (offset >> time_bits) > (unsigned long long) m->size )
+		offset = (unsigned long long) m->size << time_bits;
 	m->offset = (fixed_t) offset;
 }

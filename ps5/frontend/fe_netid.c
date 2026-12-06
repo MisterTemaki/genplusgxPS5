@@ -66,6 +66,9 @@ void fe_netid_game(char* out, unsigned long size)
 		ADD("header=%.14s/%.48s/%04x\n", rominfo.product, rominfo.international, (unsigned)rominfo.checksum);
 		ADD("ramcart=%lu\n", scd.cartridge.id ? (unsigned long)scd.cartridge.mask + 1 : 0UL);
 	}
+	// the add-on the game runs with (the setting applies when a game loads): the Sega CD under a cartridge (MSU-MD), MD+
+	ADD("add_on=%s\n", system_hw == SYSTEM_MCD ? (scd.cartridge.boot ? "sega cd (cartridge)" : "sega cd") :
+		(cart.special & HW_MEGASD) ? "md+ (megasd)" : "none");
 	ADD("region=%02x/%d\n", (unsigned)region_code, (int)vdp_pal);
 	ADD("battery=%lu\n", fe_netid_battery_size());
 #undef ADD

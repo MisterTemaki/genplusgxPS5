@@ -260,6 +260,7 @@ struct State
 	// the core's options, as libretro variables
 	std::map<std::string, std::string> opts;
 	bool opts_changed = false;
+	std::map<std::string, std::string> opts_core; // 2.3.0: the options as the core read them last (at load, at an update)
 
 	// video
 	unsigned pixel_format = RETRO_PIXEL_FORMAT_0RGB1555;
@@ -398,6 +399,8 @@ bool Environment(unsigned cmd, void* data)
 			return true;
 		}
 		case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:
+			if (g.opts_changed)
+				g.opts_core = g.opts; // the core reads them all now (check_variables)
 			*static_cast<bool*>(data) = g.opts_changed;
 			g.opts_changed = false;
 			return true;
@@ -1101,11 +1104,14 @@ bool NetSetup(const netplay::Setup& setup)
 	g_net.multitap = std::max(0, value("tap=", 0)) % emu::kMultitapCount;
 	g.pads_applied = -1;
 	emu::ApplyControllers();
-	if ((setup.players & ~3) && g_net.multitap == 0 && !g_net.told_tap)
+	const bool md = g.system == fe::System::Md || g.system == fe::System::SegaCd;
+	if ((setup.players & ~3) && (!md || g_net.multitap == 0) && !g_net.told_tap)
 	{
-		// players 3 and 4 have no port without the host's adapter: said, as the session goes on without them
+		// players 3 and 4 have no port without the host's adapter, or in an 8-bit game: said, as the session goes on
+		// without them
 		g_net.told_tap = true;
-		const std::string shown = T("Players 3 and 4 need the host's 4-player adapter (Settings, CONTROLS).");
+		const std::string shown = T(md ? "Players 3 and 4 need the host's 4-player adapter (Settings, CONTROLS)." :
+			"Players 3 and 4 have no pad in a Master System, Game Gear or SG-1000 game.");
 		OrbisLog("[netplay] shown: %s", shown.c_str());
 		emu::OsdShown(shown);
 	}
@@ -1154,7 +1160,7 @@ std::string NetIdentity()
 		const auto it = g.opts.find(key);
 		add(name, it == g.opts.end() ? "" : it->second);
 	};
-	opt("genesis_plus_gx_add_on", "add_on");
+	// (the add-on: the hardware the game runs with, fe_netid_game's line; the setting applies when a game loads)
 	opt("genesis_plus_gx_ym2612", "fm_chip");
 	opt("genesis_plus_gx_no_sprite_limit", "sprite_limit");
 	return id;
@@ -1372,6 +1378,7 @@ bool LoadGame(const std::string& path, std::string* error)
 	fe::BeginGame(GameIniPath());
 	ApplySettings();
 	g.opts_changed = true;
+	g.opts_core = g.opts; // (retro_load_game reads them all)
 	g.frame.clear();
 	g.fw = g.fh = 0;
 	g.in.clear();
@@ -1864,6 +1871,14 @@ bool NetStart(bool host, const std::string& address, uint16_t port, int players)
 		return false;
 	}
 	players = std::max(1, std::min(netplay::kMaxPlayers, players));
+	if (g.opts_changed)
+	{
+		// a setting changed and not yet read by the core (it would be at the next frame, in the session): the core's
+		// options as it has them for the session; the change applies when the session ends (NetplayStop)
+		g.opts = g.opts_core;
+		g.opts_changed = false;
+		OrbisLog("[netplay] a settings change waits for the end of the session");
+	}
 	fe::cheats::Suspend(true); // the game's own bytes back (a cheat on one console only would set them apart)
 	auto undo = [] {
 		fe::cheats::Suspend(false);

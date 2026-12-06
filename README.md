@@ -644,7 +644,8 @@ does it (it is not compatible with RetroArch: only Genesis Plus GX PS5 consoles 
   game**, then Resume. The host's game comes over: every console plays it from there.
 - **Players on this console** (1-4) brings that many controllers (the signed-in users' pads). Players are numbered in the
   order they joined, the host's first. Players 3 and 4 need the host's 4-player adapter (Settings, CONTROLS, 4-player
-  adapter: 4 Way Play or Team Player, as the game supports); without it the screen says so and they have no pad.
+  adapter: 4 Way Play or Team Player, as the game supports); without it, or in a Master System, Game Gear or SG-1000
+  game (two pads), they have no pad, and the screen says so.
 - Each console runs the game itself and sends only its pads. A pad that hasn't arrived yet is guessed; when the guess
   was wrong, the frames since are run again, unseen and unheard (rollback). The consoles compare the game's state about
   once a second, and the host sends it again if two ever disagree.
@@ -657,7 +658,8 @@ During a session:
   game runs and can't change in the middle of it must be the same on every console, or the host refuses the console
   and says which: the region, the add-on, the FM chip, the sprite limit, and for a Sega CD game the BIOS and the RAM
   cartridge. The settings the core reads (those, and the NTSC filter, the borders, the LCD and low-pass filters) stay
-  as they were when the session started: a change made during it applies when it ends.
+  as they were when the session started: a change made during it, or just before it and not yet in the game, applies
+  when it ends.
 - **Battery saves:** every console plays with the host's battery RAM (it comes with the game's state); a console that
   joined writes no battery save during the session, and gets its own game and battery RAM back when it ends.
 - A game whose state doesn't come back exactly can't be played over the network (the app checks before a session
