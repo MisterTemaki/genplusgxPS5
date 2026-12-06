@@ -327,8 +327,7 @@ struct State
 	std::vector<retro_memory_descriptor> mmap_desc;
 	retro_memory_map mmap = {};
 	bool no_pal = false;
-	bool rewind_was = false; // rewinding the frame before (when it stops, the achievements start over from there)
-	bool rewound = false;    // ... and that rewind went back at least one snapshot
+	bool rewound = false; // a rewind went back at least one snapshot (RewindSettle: RetroAchievements starts over)
 };
 State g;
 
@@ -1057,6 +1056,15 @@ void RewindClear()
 	g.rewind_tick = 0;
 }
 
+// 2.4.0: a rewind that went back at least one snapshot is over (let go, the pause menu opened) or ran out (the game runs
+// forward again): RetroAchievements starts over from where it left the game, so frames run again make no progress
+void RewindSettle()
+{
+	if (g.rewound)
+		ra::OnReset();
+	g.rewound = false;
+}
+
 // ---- 2.3.0: netplay's hooks into Genesis Plus GX --------------------------------------------------------------------
 // A state for netplay: the core's (retro_serialize: its buffer zeroed first, as the core writes only what it has, and
 // the rest would differ from console to console), then the battery RAM it leaves out, so every console plays with the
@@ -1493,7 +1501,7 @@ bool LoadGame(const std::string& path, std::string* error)
 	fe::border::Select(path, BorderShape(), &g.system);
 	// 2.4.0: RetroAchievements: the game's hash (a cartridge's file is read again, so before realtime too), then its set
 	// is asked for in the background; with hardcore the cheats are taken out before the first frame
-	g.rewind_was = g.rewound = false;
+	g.rewound = false;
 	ra::GameStarted(path, g.rom.empty() ? nullptr : &g.rom);
 	HardcoreChanged();
 	// from here nothing on this thread waits for a share: a Sega CD disc on one streams through netfs's cache
@@ -2101,6 +2109,7 @@ bool NetStart(bool host, const std::string& address, uint16_t port, int players)
 	g_net.wait_logged = false;
 	g_net.waits = 0;
 	g.turbo = g.rewinding = false;
+	g.rewound = false; // settled when the menu that starts it opened
 	RewindClear(); // nothing to go back to from a session
 	Net().Pause(true); // the menu that started it is open
 	std::string shown = identity;
@@ -2286,11 +2295,28 @@ FrameResult RunFrame()
 	{
 		if (g_net.armed)
 			Net().Pause(true); // 2.3.0: every console waits while this one is in its pause menu
+		RewindSettle(); // 2.4.0: before the menu's state save or load
 		return FrameResult::OpenMenu;
 	}
 
 	const bool l2 = (raw & SCE_PAD_BUTTON_L2) != 0;
 	const bool r2 = (raw & SCE_PAD_BUTTON_R2) != 0;
+	// 2.3.0: not during netplay; 2.4.0: nor in RetroAchievements' hardcore mode
+	const bool rewind_allowed = cfg.rewind && !g_net.armed && !ra::HardcoreActive();
+	const bool want_rewind = rewind_allowed && l2 && r2;
+	if (want_rewind != g.rewinding)
+	{
+		g.rewinding = want_rewind;
+		OrbisLog("[emu] rewind %s (%zu snapshots, %zu MB)", want_rewind ? "on" : "off", g.rewind.size(),
+			g.rewind_bytes >> 20);
+	}
+	if (cfg.rewind && l2 && r2 && (pressed & (SCE_PAD_BUTTON_L2 | SCE_PAD_BUTTON_R2)) && ra::HardcoreActive())
+		Osd("Hardcore mode: rewind is off");
+	if (!rewind_allowed && !g.rewind.empty() && !g_net.armed)
+		RewindClear(); // 2.4.0: hardcore came: what was kept is let go (netplay clears it when it starts)
+	// 2.4.0: a rewind that stops (before the state keys below: a state saved or loaded is after it)
+	if (!g.rewinding)
+		RewindSettle();
 	if (l2 && !r2)
 	{
 		if (pressed & SCE_PAD_BUTTON_UP)
@@ -2305,28 +2331,6 @@ FrameResult RunFrame()
 			cfg.Save();
 		}
 	}
-	// 2.3.0: not during netplay; 2.4.0: nor in RetroAchievements' hardcore mode
-	const bool rewind_allowed = cfg.rewind && !g_net.armed && !ra::HardcoreActive();
-	const bool want_rewind = rewind_allowed && l2 && r2;
-	if (want_rewind != g.rewinding)
-	{
-		g.rewinding = want_rewind;
-		OrbisLog("[emu] rewind %s (%zu snapshots, %zu MB)", want_rewind ? "on" : "off", g.rewind.size(),
-			g.rewind_bytes >> 20);
-	}
-	if (cfg.rewind && l2 && r2 && (pressed & (SCE_PAD_BUTTON_L2 | SCE_PAD_BUTTON_R2)) && ra::HardcoreActive())
-		Osd("Hardcore mode: rewind is off");
-	if (!rewind_allowed && !g.rewind.empty() && !g_net.armed)
-		RewindClear(); // 2.4.0: hardcore came: what was kept is let go (netplay clears it when it starts)
-	// 2.4.0: a rewind that went back and stops: the achievements start over from where it left the game (no progress
-	// from frames run again)
-	if (g.rewind_was && !g.rewinding)
-	{
-		if (g.rewound)
-			ra::OnReset();
-		g.rewound = false;
-	}
-	g.rewind_was = g.rewinding;
 	const bool want_turbo = r2 && !l2 && !g_net.armed; // 2.3.0: every console runs at the same pace
 	if (want_turbo != g.turbo)
 	{
@@ -2383,9 +2387,7 @@ FrameResult RunFrame()
 		// starting over from where the rewind left the game, if it went back (no progress from frames run again)
 		if (!back)
 		{
-			if (g.rewound)
-				ra::OnReset();
-			g.rewound = false;
+			RewindSettle();
 			ra::Frame();
 		}
 	}

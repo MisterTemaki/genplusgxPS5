@@ -90,7 +90,8 @@ pause menu. Hardcore mode is on by default (no loading of states, no cheats, no 
 region). Without an account nothing changes and nothing is sent. The helper makes the requests: **2.4.0's helper
 listens on a new port, 9097**, so an older one still running (on 9088) is left alone and the app starts its own (through
 the ELF loader, as when no helper runs; after an update from the app too). Until the console restarts the older helper
-keeps running beside it, and both may download the same covers in the background. Put the 2.4.0 ELF in your autoload. See
+keeps running beside it, and both may download the same covers and borders in the background (2.4.0's writes its own
+temporary files, so the two don't mix up a picture). Put the 2.4.0 ELF in your autoload. See
 [RetroAchievements](#retroachievements), and its note on hardcore mode.
 - The helper's HTTPS client is Snes9x PS5's newer one: it never follows a redirect from HTTPS down to plain HTTP (the
   updater's trust rests on the TLS of GitHub's answer), and a chunked answer whose chunk size is near 2^64 can't make it

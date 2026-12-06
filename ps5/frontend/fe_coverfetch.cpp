@@ -21,7 +21,9 @@ bool IsImage(const std::vector<uint8_t>& d)
 
 bool WriteFileAtomicTo(const std::string& path, const std::vector<uint8_t>& data)
 {
-	const std::string tmp = path + ".part";
+	// 2.4.0: the temporary file is this helper's own: an older helper still running (on its own port, until the console
+	// restarts) reads the same lists, and the same <file>.part written by both could end up as the file, cut short
+	const std::string tmp = path + "." + std::to_string(getpid()) + ".part";
 	FILE* f = fopen(tmp.c_str(), "wb");
 	if (!f)
 		return false;
