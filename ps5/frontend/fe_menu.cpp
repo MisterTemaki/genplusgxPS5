@@ -159,6 +159,7 @@ struct Row
 	bool header = false;
 	bool raw = false; // the label is a name (a cheat's), shown as it is, not translated
 	bool raw_value = false; // 2.3.0: the value is shown as it is (an address, a text already translated)
+	bool plain = false;     // 2.3.0: the value only informs: no < > around it when selected (the Netplay screen's status)
 };
 
 void DrawOptionBox(const std::string& title, const std::vector<Row>& rows, int sel, bool over_game)
@@ -196,7 +197,7 @@ void DrawOptionBox(const std::string& title, const std::vector<Row>& rows, int s
 		if (!row.value.empty())
 		{
 			const std::string tv = FitText(row.raw_value ? row.value : T(row.value.c_str()), scale, bw / 2 - 60); // a long preset path
-			const std::string v = (top + i == sel ? "< " + tv + " >" : tv);
+			const std::string v = (top + i == sel && !row.plain ? "< " + tv + " >" : tv);
 			DrawText(bx + bw - 40 - TextWidth(v.c_str(), scale), y, v.c_str(), scale, top + i == sel ? kText : kAccent);
 		}
 	}
@@ -865,6 +866,7 @@ void NetplayMenu()
 			Row r{label, value, enabled};
 			r.raw = raw_label;
 			r.raw_value = raw_value;
+			r.plain = id < N_ADDRESS; // the status and the players: what is, not a choice
 			ids.push_back(id);
 			rows.push_back(r);
 		};
