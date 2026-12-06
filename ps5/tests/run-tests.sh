@@ -2519,13 +2519,13 @@ HPAD="0:0;$(npmenu 60 'press DOWN 4
 press CROSS');380:$L2UP;382:0$(nphold 400 480 $CROSS);700:$L2DOWN;702:0$(npquit 1100)"
 JPAD="0:0;$(npmenu 120 'press DOWN 5
 press CROSS');800:$L2DOWN;802:0$(npquit 1000)"
-npstart "$H" "$HPAD" "540" "$H/root/roms/np.md" GENPLUS_HOST_PADS=2 GENPLUS_HOST_PAD2="0:0;500:4000;580:0"
+npstart "$H" "$HPAD" "580" "$H/root/roms/np.md" GENPLUS_HOST_PADS=2 GENPLUS_HOST_PAD2="0:0;500:4000;620:0"
 sleep 0.3
-npstart "$J" "$JPAD" "540" "$J/root/roms/np.md"
+npstart "$J" "$JPAD" "580" "$J/root/roms/np.md"
 wait
 expect "[ \"\$(cat $H/rc.txt)\" = 0 ] && [ \"\$(cat $J/rc.txt)\" = 0 ]" "two players on the host and one on the other: both exit 0"
 expect "grep -q 'playing: player(s) 1 to 2 here' $H/root/logs/boot.log && grep -q 'playing: player(s) 3 to 3 here' $J/root/logs/boot.log" "players 1-2 on the host, 3 on the other"
-expect "$CHECK $H/dump/flip00540.ppm 960 540 green >/dev/null && $CHECK $J/dump/flip00540.ppm 960 540 green >/dev/null" "the host's second controller is player 2 (green on both)"
+expect "$CHECK $H/dump/flip00580.ppm 960 540 green >/dev/null && $CHECK $J/dump/flip00580.ppm 960 540 green >/dev/null" "the host's second controller is player 2 (green on both)"
 expect "grep -q 'load state 1: ok' $H/root/logs/boot.log && grep -q 'epoch 2 (the host.s game changed)' $H/root/logs/boot.log && grep -q 'epoch 2: the host.s state loaded' $J/root/logs/boot.log" "the host loads a state: the other console gets it"
 expect "grep -q 'load state 1: refused, netplay' $J/root/logs/boot.log" "the other console can't load one"
 expect "grep -q 'Player 3 left the game' $H/root/logs/boot.log && grep -q 'hosting: nobody else in (a console left)' $H/root/logs/boot.log" "it quits first: the host says player 3 left, and plays on alone"
