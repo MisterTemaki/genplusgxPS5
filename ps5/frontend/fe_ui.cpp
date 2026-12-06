@@ -5,6 +5,7 @@
 #include "fe_ui.h"
 
 #include "fe_emu.h"
+#include "fe_ra.h"
 
 #include "fe_text.h"
 
@@ -85,6 +86,7 @@ void Present()
 {
 	ps5video::Present(0, 0, 0, 0, true);
 	emu::NetplayPoll(); // 2.3.0: the other consoles of a netplay session keep being answered (the keyboard, a dialog)
+	ra::Pump(); // 2.4.0: the RetroAchievements answers, on every menu screen
 }
 
 void Header(const char* subtitle)

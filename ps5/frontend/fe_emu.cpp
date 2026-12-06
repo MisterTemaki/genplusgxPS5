@@ -20,6 +20,7 @@
 #include "fe_i18n.h"
 #include "fe_netid.h"
 #include "fe_netplay.h"
+#include "fe_ra.h"
 #include "fe_settings.h"
 #include "fe_text.h"
 
@@ -145,7 +146,6 @@ const ConsoleButton kConsoleButtons[kConsoleButtonCount] = {
 	{"Mode", "btn_mode", RETRO_DEVICE_ID_JOYPAD_SELECT, 7},
 };
 void Osd(const std::string& text);
-void OsdShown(const std::string& text); // 2.3.0: a message already in the interface's language
 void ApplyControllers();
 } // namespace emu
 
@@ -322,6 +322,12 @@ struct State
 	bool sram_backup_warned = false;
 	double last_shader_ms = 0;
 	bool bram_backup_warned = false;
+	// 2.4.0: RetroAchievements: the memory map the core gave for the game (its descriptors copied: they point into the
+	// core's own arrays), and whether Europe (PAL) is kept from the core for this game (hardcore: RegionPalRefused)
+	std::vector<retro_memory_descriptor> mmap_desc;
+	retro_memory_map mmap = {};
+	bool no_pal = false;
+	bool rewind_was = false; // rewinding the frame before (when it stops, the achievements start over from there)
 };
 State g;
 
@@ -436,6 +442,18 @@ bool Environment(unsigned cmd, void* data)
 			OrbisLog("[emu] av info: %.3f fps, %.0f Hz", g.fps, g.sample_rate);
 			return true;
 		}
+		case RETRO_ENVIRONMENT_SET_MEMORY_MAPS:
+		{
+			// 2.4.0: kept for RetroAchievements (fe_ra.cpp reads the game's memory through it, as RetroArch does)
+			const retro_memory_map* m = static_cast<const retro_memory_map*>(data);
+			g.mmap_desc.clear();
+			if (m && m->descriptors)
+				g.mmap_desc.assign(m->descriptors, m->descriptors + m->num_descriptors);
+			g.mmap.descriptors = g.mmap_desc.data();
+			g.mmap.num_descriptors = unsigned(g.mmap_desc.size());
+			OrbisLog("[emu] memory map: %u descriptor(s)", g.mmap.num_descriptors);
+			return true;
+		}
 		case RETRO_ENVIRONMENT_SET_MESSAGE:
 		{
 			const retro_message* m = static_cast<const retro_message*>(data);
@@ -447,7 +465,6 @@ bool Environment(unsigned cmd, void* data)
 		case RETRO_ENVIRONMENT_SET_VARIABLES:
 		case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
 		case RETRO_ENVIRONMENT_SET_CONTROLLER_INFO:
-		case RETRO_ENVIRONMENT_SET_MEMORY_MAPS:
 		case RETRO_ENVIRONMENT_SET_PERFORMANCE_LEVEL:
 		case RETRO_ENVIRONMENT_SET_SERIALIZATION_QUIRKS:
 		case RETRO_ENVIRONMENT_SET_SUBSYSTEM_INFO:
@@ -939,6 +956,15 @@ void ShowOverlays(ps5video::Rect* damage)
 	const fe::Settings& cfg = fe::Config();
 	const double now = Now();
 	bool drawn = false;
+	// 2.4.0: RetroAchievements' notifications and indicators, inside the picture (the next frame draws over them), above
+	// the line of the messages below and under the FPS counter
+	{
+		const ps5video::Rect pic = ps5video::LastFrameRect();
+		const int top = cfg.show_fps ? std::max(pic.y, 80) : pic.y;
+		const int bottom = std::min(pic.y + pic.h, ps5video::kHeight - 110);
+		if (pic.w > 0 && bottom > top)
+			ra::DrawOverlay(ps5video::Rect{pic.x, top, pic.w, bottom - top});
+	}
 	if (cfg.show_fps)
 	{
 		char buf[32];
@@ -1248,7 +1274,10 @@ void ApplySettings()
 	// the same on every console, and the identity checked them): a change applies when it ends (NetplayStop)
 	if (!g_net.armed)
 	{
-		set("genesis_plus_gx_region_detect", kRegions[s.region % kRegionCount].value);
+		// 2.4.0: RetroAchievements forbids Europe (PAL) in hardcore (rc_libretro.c): Auto instead, for a game started
+		// with hardcore on or that turned it on (RegionPalRefused)
+		const char* region = kRegions[s.region % kRegionCount].value;
+		set("genesis_plus_gx_region_detect", g.no_pal && !strcmp(region, "pal") ? "auto" : region);
 		set("genesis_plus_gx_add_on", kAddOns[s.add_on % kAddOnCount].value);
 		set("genesis_plus_gx_ym2612", kFmChips[s.fm_chip % kFmChipCount].value);
 		set("genesis_plus_gx_blargg_ntsc_filter", kNtscFilters[s.ntsc % kNtscFilterCount].value);
@@ -1377,7 +1406,14 @@ bool LoadGame(const std::string& path, std::string* error)
 
 	OrbisLog("[emu] loading %s%s%s", path.c_str(), inner.empty() ? "" : " -> ", inner.c_str());
 	fe::BeginGame(GameIniPath());
+	// 2.4.0: with a RetroAchievements account and hardcore on, the region can't be forced to Europe (PAL). The region is
+	// set before the game starts, so this is decided here, before the server has said whether the game has a set.
+	g.no_pal = fe::Config().ra_hardcore && ra::AccountActive();
+	g.mmap_desc.clear(); // the core gives the game's own (a Sega CD game), or none
+	g.mmap = retro_memory_map();
 	ApplySettings();
+	if (g.no_pal && fe::Config().region % kRegionCount == 2)
+		OrbisLog("[emu] hardcore mode: the region Europe (PAL) is not allowed: Auto for this game");
 	g.opts_changed = true;
 	g.opts_core = g.opts; // (retro_load_game reads them all)
 	g.frame.clear();
@@ -1400,6 +1436,7 @@ bool LoadGame(const std::string& path, std::string* error)
 		}
 		g.path.clear();
 		g.rom.clear();
+		g.no_pal = false;
 		fe::EndGame();
 		ApplySettings();
 		return false;
@@ -1453,6 +1490,11 @@ bool LoadGame(const std::string& path, std::string* error)
 	// the border: the game described once (its system as found here: a zip on a share is not opened again), its picture
 	// read from /data, before the game's first frame and before realtime (a new picture shape later only refits it)
 	fe::border::Select(path, BorderShape(), &g.system);
+	// 2.4.0: RetroAchievements: the game's hash (a cartridge's file is read again, so before realtime too), then its set
+	// is asked for in the background; with hardcore the cheats are taken out before the first frame
+	g.rewind_was = false;
+	ra::GameStarted(path, g.rom.empty() ? nullptr : &g.rom);
+	HardcoreChanged();
 	// from here nothing on this thread waits for a share: a Sega CD disc on one streams through netfs's cache
 	// (blocks read ahead of the core), a cartridge was read whole by retro_load_game
 	netfs_set_realtime(true);
@@ -1467,6 +1509,7 @@ void CloseGame()
 		return;
 	GENPLUS_STAGE(Emu, "close game");
 	NetplayStop(); // 2.3.0: a console that joined gets its own game back before its battery save is written
+	ra::GameClosed(); // 2.4.0
 	PerfStop();
 	SaveSram(false);
 	SaveBram();
@@ -1476,6 +1519,9 @@ void CloseGame()
 	g.loaded = false;
 	g.frame.clear();
 	g.rom.clear();
+	g.mmap_desc.clear();
+	g.mmap = retro_memory_map();
+	g.no_pal = false;
 	RewindClear();
 	netfs_set_realtime(false);
 	netfs_end_game();
@@ -1516,12 +1562,14 @@ void Osd(const std::string& text)
 {
 	g.osd = T(text.c_str());
 	g.osd_until = Now() + 2.5;
+	OrbisLog("[osd] %s", g.osd.c_str()); // 2.4.0: what the player is told, in the log too (the host tests read it)
 }
 
 void OsdShown(const std::string& text)
 {
 	g.osd = text;
 	g.osd_until = Now() + 2.5;
+	OrbisLog("[osd] %s", g.osd.c_str());
 }
 
 // A state file is the core's state followed by a 16-byte trailer: "GPXS", the trailer's version (1), the state's
@@ -1670,8 +1718,54 @@ bool WriteState(const std::string& path, std::vector<uint8_t> data)
 	return true;
 }
 
+// 2.4.0: RetroAchievements' progress (hit counts...) with a save state, in <state>.ra beside it, as RetroAchievements
+// recommends: a state loaded (outside hardcore) brings back the progress it was saved with, or starts it over. A state
+// written over another keeps the other's as <state>.prev.ra, with it.
+void SaveRaProgress(const std::string& state, bool had_old)
+{
+	const std::string file = state + ".ra", prev = state + ".prev.ra";
+	if (had_old && rename(file.c_str(), prev.c_str()) != 0)
+		unlink(prev.c_str()); // the previous state had none: an older one would be wrong for it
+	std::vector<uint8_t> data;
+	if (!ra::SaveProgress(&data))
+	{
+		unlink(file.c_str()); // an older one would be wrong for this state
+		return;
+	}
+	const std::string part = file + ".part";
+	FILE* f = fopen(part.c_str(), "wb");
+	bool ok = f && fwrite(data.data(), 1, data.size(), f) == data.size();
+	ok = f && fclose(f) == 0 && ok;
+	if (!ok || rename(part.c_str(), file.c_str()) != 0)
+	{
+		unlink(part.c_str());
+		unlink(file.c_str());
+	}
+}
+
+void LoadRaProgress(const std::string& state)
+{
+	std::vector<uint8_t> data;
+	if (FILE* f = fopen((state + ".ra").c_str(), "rb"))
+	{
+		uint8_t buf[65536];
+		size_t n;
+		while ((n = fread(buf, 1, sizeof(buf), f)) > 0 && data.size() < (16u << 20))
+			data.insert(data.end(), buf, buf + n);
+		fclose(f);
+	}
+	ra::LoadProgress(data.empty() ? nullptr : &data);
+}
+
 bool LoadStateFile(const std::string& path, const char* what, int slot)
 {
+	// 2.4.0: RetroAchievements' hardcore mode: no state is loaded
+	if (ra::HardcoreActive())
+	{
+		OrbisLog("[emu] load state %d: refused, hardcore mode", slot);
+		Osd("Hardcore mode: loading states is off");
+		return false;
+	}
 	if (g_net.armed && !g_net.host)
 	{
 		OrbisLog("[emu] load state %d: refused, netplay (only the host loads states)", slot);
@@ -1710,6 +1804,8 @@ bool LoadStateFile(const std::string& path, const char* what, int slot)
 		RewindClear();
 	if (ok && g_net.armed)
 		Net().Resync(); // 2.3.0: the session goes on from it, on every console
+	else if (ok)
+		LoadRaProgress(path); // 2.4.0
 	return ok;
 }
 
@@ -1719,10 +1815,15 @@ bool SaveState(int slot)
 		return false;
 	const size_t size = retro_serialize_size();
 	std::vector<uint8_t> data(size);
-	bool ok = size > 0 && retro_serialize(data.data(), size) && WriteState(StatePath(slot), std::move(data));
+	const std::string path = StatePath(slot);
+	const bool had_old = FileExists(path);
+	bool ok = size > 0 && retro_serialize(data.data(), size) && WriteState(path, std::move(data));
 	OrbisLog("[emu] save state %d: %s (%zu bytes)", slot, ok ? "ok" : "failed", size);
 	if (ok)
+	{
+		SaveRaProgress(path, had_old); // 2.4.0
 		Osd(Fmt(T("State saved to slot %d"), slot));
+	}
 	else
 		Osd("Could not save the state");
 	return ok;
@@ -1763,6 +1864,72 @@ void Reset()
 	OrbisLog("[emu] reset");
 	if (g_net.armed)
 		Net().Resync();
+	else
+		ra::OnReset(); // 2.4.0: the achievements start over with the game (rc_client_reset)
+}
+
+void HardcoreChanged()
+{
+	if (!g.loaded)
+		return;
+	// the cheats stay in the list (and in their file) but none reaches the game while hardcore applies (netplay takes
+	// them out too: they stay out during a session)
+	const bool hardcore = ra::HardcoreActive();
+	if (hardcore && !fe::cheats::Suspended())
+	{
+		fe::cheats::Suspend(true, "hardcore mode");
+		OrbisLog("[emu] hardcore mode: cheats off");
+	}
+	else if (!hardcore && fe::cheats::Suspended() && !g_net.armed)
+	{
+		fe::cheats::Suspend(false, "hardcore mode");
+		OrbisLog("[emu] cheats on again (hardcore mode not in force)");
+	}
+	if (hardcore && !g.rewind.empty())
+		RewindClear();
+	// a game that becomes a hardcore session can't be played in Europe (PAL) any more: Auto from now on, until it is
+	// loaded again (SetHardcore refuses to turn it on while PAL is in force: HardcoreRefusal)
+	if (hardcore && !g.no_pal)
+	{
+		g.no_pal = true;
+		ApplySettings();
+	}
+}
+
+std::string HardcoreRefusal()
+{
+	// a session plays every console's game in step: hardcore's reset (and its rules) can't come in the middle of it
+	if (g_net.armed)
+		return "Netplay: hardcore mode stays off";
+	if (g.loaded && !g.no_pal && fe::Config().region % kRegionCount == 2)
+		return "The region is set to Europe (PAL), which RetroAchievements doesn't allow in hardcore mode: choose another "
+			   "region first.";
+	return "";
+}
+
+bool RegionPalRefused()
+{
+	return g.loaded && g.no_pal && fe::Config().region % kRegionCount == 2;
+}
+
+const retro_memory_map* MemoryMap()
+{
+	return g.loaded && g.mmap.num_descriptors ? &g.mmap : nullptr;
+}
+
+void CoreMemory(unsigned id, uint8_t** data, size_t* size)
+{
+	*data = g.loaded ? static_cast<uint8_t*>(retro_get_memory_data(id)) : nullptr;
+	*size = *data ? retro_get_memory_size(id) : 0;
+	// the battery RAM: once the game runs, the core says how much of it was written (up to its last byte that isn't
+	// $FF); RetroAchievements reads all of it
+	if (*data && id == RETRO_MEMORY_SAVE_RAM)
+		*size = 0x10000;
+}
+
+void PauseRefused()
+{
+	g.wait_release = true;
 }
 
 void PowerCycle()
@@ -1999,7 +2166,9 @@ void NetplayStop()
 	g_net.pad_type = g_net.multitap = -1;
 	g.pads_applied = -1;
 	ApplySettings(); // this console's own settings again: the core's changed during the session, its pad type and adapter
-	fe::cheats::Suspend(false);
+	if (!ra::HardcoreActive())
+		fe::cheats::Suspend(false);
+	ra::OnReset(); // 2.4.0: the achievements (paused during the session) start over from the game as it is now
 	g.wait_release = true;
 	g_net.wait_since = 0;
 	g_net.wait_logged = false;
@@ -2065,6 +2234,8 @@ std::string NetplayRefusal()
 		return "";
 	if (g_net.restore_failed)
 		return "Your game could not be put back after netplay: close it and open it again.";
+	if (ra::HardcoreActive())
+		return "Hardcore mode is on: turn it off in the pause menu to play over the network.";
 	return "";
 }
 
@@ -2097,6 +2268,7 @@ FrameResult RunFrame()
 	if (!g.loaded)
 		return FrameResult::Stopped;
 	fe::Settings& cfg = fe::Config();
+	ra::Pump(); // 2.4.0: RetroAchievements' answers that came, handed to rc_client (on this thread)
 
 	// -- hot keys (player 1)
 	ps5input::Poll();
@@ -2132,13 +2304,24 @@ FrameResult RunFrame()
 			cfg.Save();
 		}
 	}
-	const bool want_rewind = cfg.rewind && l2 && r2 && !g_net.armed; // 2.3.0: not during netplay
+	// 2.3.0: not during netplay; 2.4.0: nor in RetroAchievements' hardcore mode
+	const bool rewind_allowed = cfg.rewind && !g_net.armed && !ra::HardcoreActive();
+	const bool want_rewind = rewind_allowed && l2 && r2;
 	if (want_rewind != g.rewinding)
 	{
 		g.rewinding = want_rewind;
 		OrbisLog("[emu] rewind %s (%zu snapshots, %zu MB)", want_rewind ? "on" : "off", g.rewind.size(),
 			g.rewind_bytes >> 20);
 	}
+	if (cfg.rewind && l2 && r2 && (pressed & (SCE_PAD_BUTTON_L2 | SCE_PAD_BUTTON_R2)) && ra::HardcoreActive())
+		Osd("Hardcore mode: rewind is off");
+	if (!rewind_allowed && !g.rewind.empty() && !g_net.armed)
+		RewindClear(); // 2.4.0: hardcore came: what was kept is let go (netplay clears it when it starts)
+	// 2.4.0: a rewind that stops: the achievements start over from where it left the game (no progress from frames run
+	// again)
+	if (g.rewind_was && !g.rewinding)
+		ra::OnReset();
+	g.rewind_was = g.rewinding;
 	const bool want_turbo = r2 && !l2 && !g_net.armed; // 2.3.0: every console runs at the same pace
 	if (want_turbo != g.turbo)
 	{
@@ -2202,7 +2385,9 @@ FrameResult RunFrame()
 				g_perf.emu_frames += 1.0;
 			g.frames++;
 			g.fps_frames++;
-			if (cfg.rewind && ++g.rewind_tick >= kRewindEvery)
+			// 2.4.0: every emulated frame, shown or not (fast forward), goes through RetroAchievements
+			ra::Frame();
+			if (rewind_allowed && ++g.rewind_tick >= kRewindEvery)
 			{
 				g.rewind_tick = 0;
 				RewindPush();
@@ -2221,7 +2406,7 @@ FrameResult RunFrame()
 		g.fps_since = now;
 	}
 	const bool pal = g.fps < 55.0;
-	if (g.new_frame || (!g.osd.empty() && now < g.osd_until + 0.1) || cfg.show_fps)
+	if (g.new_frame || (!g.osd.empty() && now < g.osd_until + 0.1) || cfg.show_fps || ra::OverlayBusy())
 	{
 		g.new_frame = false;
 		const double t_pic = Now();

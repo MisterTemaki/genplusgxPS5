@@ -176,6 +176,8 @@ bool Settings::LoadFrom(const std::string& path)
 			netplay_port = Clamp(n, 1, 65535);
 		else if (key == "netplay_players")
 			netplay_players = Clamp(n, 1, 4);
+		else if (key == "ra_hardcore")
+			ra_hardcore = n != 0;
 	}
 	fclose(f);
 	return true;
@@ -249,6 +251,7 @@ bool Settings::SaveTo(const std::string& path, bool game_keys_only) const
 		fprintf(f, "netplay_address=%s\n", netplay_address.c_str());
 		fprintf(f, "netplay_port=%d\n", netplay_port);
 		fprintf(f, "netplay_players=%d\n", netplay_players);
+		fprintf(f, "ra_hardcore=%d\n", ra_hardcore ? 1 : 0);
 	}
 	bool ok = ferror(f) == 0;
 	ok = fflush(f) == 0 && ok;

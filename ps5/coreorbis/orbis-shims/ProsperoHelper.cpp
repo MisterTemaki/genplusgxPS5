@@ -14,6 +14,7 @@
 
 #include "OrbisPaths.h"
 #include "ProsperoNotify.h"
+#include "ProsperoRaProxy.h"
 #include "ProsperoUpdate.h"
 #include "fe_coverworker.h"
 #include "fe_tlshttp.h"
@@ -364,6 +365,20 @@ bool ServeHelper(void (*on_ready)())
 				snprintf(req.msg1, sizeof(req.msg1), "%s", answer.c_str());
 			}
 			SendUntil(c, &req, sizeof(req), deadline);
+		}
+		else if (got == sizeof(req) && req.magic == kMagic && req.cmd == kCmdRetroAchievements)
+		{
+			// 2.4.0: a RetroAchievements request (ProsperoRaProxy.h), only for our own app (the title decides, as for the
+			// updater). Queued for the helper's own thread, which answers on this connection: this loop never waits for
+			// the server.
+			if (TitleOf(req.pid) != GENPLUS_TITLE_ID)
+			{
+				OrbisLog("[helper] pid %d: RetroAchievements request refused: not our app", req.pid);
+				raproxy::Refuse(c, req, deadline, "not Genesis Plus GX PS5"); // answered, then closed
+				continue;
+			}
+			raproxy::Take(c, req, deadline);
+			continue; // the connection is the proxy's now
 		}
 		else
 			OrbisLog("[helper] ignored a request of %zu bytes (magic %x, cmd %d)", got, req.magic, req.cmd);

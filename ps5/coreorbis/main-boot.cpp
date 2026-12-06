@@ -28,6 +28,7 @@
 #include "fe_i18n.h"
 #include "fe_menu.h"
 #include "fe_prefetch.h"
+#include "fe_ra.h"
 #include "fe_settings.h"
 #include "fe_shelf.h"
 #include "netfs.h"
@@ -110,6 +111,17 @@ bool PlayGame(const std::string& rom, bool from_command_line)
 				return !from_command_line;
 			case emu::FrameResult::OpenMenu:
 			{
+				// 2.4.0: in hardcore, RetroAchievements limits how often the game may be paused (pausing over and over
+				// would be a slow motion): rc_client_can_pause
+				int wait = 0;
+				if (!ra::CanPause(&wait))
+				{
+					char text[160];
+					snprintf(text, sizeof(text), fe::T("Hardcore mode: you can pause again in %d s"), wait);
+					emu::OsdShown(text);
+					emu::PauseRefused();
+					break;
+				}
 				GENPLUS_STAGE(Menu, "pause menu");
 				emu::Pause();
 				const fe::PauseAction action = fe::PauseMenu();
@@ -214,6 +226,9 @@ int Run(int argc, char** argv)
 		AutoCheckUpdates();
 	}
 	fe::Config().Load();
+	// 2.4.0: RetroAchievements: with a saved login, a quiet login in the background (nothing at all without one)
+	if (have_data)
+		ra::Init();
 
 	if (have_data)
 	{
@@ -284,6 +299,7 @@ int Run(int argc, char** argv)
 	}
 
 	OrbisLog("[boot] leaving");
+	ra::Shutdown();
 	fe::ShelfShutdown();
 	fe::Config().Save();
 	emu::DeinitCore();

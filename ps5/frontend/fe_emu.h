@@ -10,8 +10,11 @@
 
 #include "fe_netplay.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
+
+struct retro_memory_map;
 
 namespace emu
 {
@@ -93,6 +96,7 @@ bool PreviousStateExists(int slot);
 void Reset();
 void PowerCycle(); // the game loaded again, as switching the console off and on
 void Osd(const std::string& text); // a message over the game for a few seconds
+void OsdShown(const std::string& text); // 2.4.0: the same for a message already in the interface's language
 
 // Redraws the last frame into the surface (the pause menu draws over it).
 void RedrawLastFrame();
@@ -110,4 +114,21 @@ std::string NetplayError();   // why the last session stopped or couldn't start,
 std::string NetplayRefusal(); // why a session can't start now (English, for fe::T), "" when it can
 void NetplayPoll();           // the menus, every frame: the other consoles keep being answered
 std::string NetplayLocalAddress(); // this console's IPv4 address on its network ("" when unknown)
+
+// 2.4.0: RetroAchievements (fe_ra.h)
+// Hardcore mode started or stopped applying (fe_ra.h calls it): the cheats, rewind and the region follow it.
+void HardcoreChanged();
+// Why hardcore mode can't be turned on now (English, for fe::T), "" when it can: a netplay session, or a running game whose
+// region is forced to Europe (PAL), which RetroAchievements forbids in hardcore.
+std::string HardcoreRefusal();
+// The running game's region setting is Europe (PAL) but the core runs it as Auto: the game started with hardcore mode
+// on (or it was turned on in it), and RetroAchievements forbids that region in hardcore.
+bool RegionPalRefused();
+// The memory map the core gave for the running game (RETRO_ENVIRONMENT_SET_MEMORY_MAPS: the Sega CD's), null when none.
+const retro_memory_map* MemoryMap();
+// The core's memory of a kind (RETRO_MEMORY_SYSTEM_RAM, RETRO_MEMORY_SAVE_RAM: the battery RAM's full size, not only up to
+// its last byte written), for RetroAchievements; null and 0 when the game has none.
+void CoreMemory(unsigned id, uint8_t** data, size_t* size);
+// The pause was refused (hardcore mode: too soon): the game goes on, and L3 + R3 must be let go before it opens again.
+void PauseRefused();
 } // namespace emu

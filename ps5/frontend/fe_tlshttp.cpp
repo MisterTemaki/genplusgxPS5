@@ -116,6 +116,8 @@ namespace
 constexpr int kConnectTimeoutMs = 10000;
 constexpr int kIoTimeoutSeconds = 15;
 constexpr size_t kMaxHeaderBytes = 64 * 1024;
+// Get's answer for a redirect from HTTPS to plain HTTP, which isn't followed (2.4.0, see Get)
+constexpr int kRefusedRedirect = -4;
 
 double Now()
 {
@@ -651,15 +653,23 @@ struct TlsHttp::Impl
 		return true;
 	}
 
-	// One GET on the open connection: the status, -2 (too big), or -1 (the connection broke; nothing_back: before
-	// any answer, as a kept connection the server closed meanwhile does).
+	// One GET on the open connection: the status, -2 (too big), or -1 (the connection broke; nothing_back: before any
+	// answer, as a kept connection the server closed meanwhile does). 2.4.0 (Snes9x PS5 2.11's): `body` not empty: a
+	// POST of it (RetroAchievements); `agent` empty: our own User-Agent; keep_error_body: the body of any status is
+	// kept (up to max_bytes), not only a 200's.
 	int Exchange(const Url& u, std::vector<uint8_t>& out, size_t max_bytes, std::string& location, std::string& why,
-		bool* nothing_back)
+		bool* nothing_back, const std::string& body = std::string(), const std::string& agent = std::string(),
+		bool keep_error_body = false)
 	{
 		*nothing_back = false;
-		const std::string req = "GET " + u.path + " HTTP/1.1\r\nHost: " + u.host +
-			(u.port != (u.tls ? 443 : 80) ? ":" + std::to_string(u.port) : std::string()) +
-			"\r\nUser-Agent: GenesisPlusGXPS5/" GENPLUS_PS5_VERSION "\r\nAccept: */*\r\nConnection: keep-alive\r\n\r\n";
+		std::string req = std::string(body.empty() ? "GET " : "POST ") + u.path + " HTTP/1.1\r\nHost: " + u.host +
+			(u.port != (u.tls ? 443 : 80) ? ":" + std::to_string(u.port) : std::string()) + "\r\nUser-Agent: " +
+			(agent.empty() ? std::string("GenesisPlusGXPS5/" GENPLUS_PS5_VERSION) : agent) +
+			"\r\nAccept: */*\r\nConnection: keep-alive\r\n";
+		if (!body.empty())
+			req += "Content-Type: application/x-www-form-urlencoded\r\nContent-Length: " + std::to_string(body.size()) + "\r\n";
+		req += "\r\n";
+		req += body;
 		if (!WriteAll(req))
 		{
 			*nothing_back = true;
@@ -728,8 +738,9 @@ struct TlsHttp::Impl
 		} while (status >= 100 && status < 200);
 		// the body: kept for a 200, read and dropped otherwise (so the connection can serve the next request)
 		out.clear();
-		const size_t limit = status == 200 ? max_bytes : 1u << 20;
-		std::vector<uint8_t>* sink = status == 200 ? &out : nullptr;
+		const bool keep_body = status == 200 || keep_error_body;
+		const size_t limit = keep_body ? max_bytes : 1u << 20;
+		std::vector<uint8_t>* sink = keep_body ? &out : nullptr;
 		size_t got = 0;
 		if (chunked)
 		{
@@ -748,10 +759,13 @@ struct TlsHttp::Impl
 					}
 					break;
 				}
-				if (got + n > limit)
+				// 2.4.0 (Snes9x PS5 2.10's, as Stella PS5 1.0.2): n against what is left, not got + n against the
+				// limit: a chunk size near 2^64 wrapped that sum round to a small number, and the body was read past
+				// the limit for as long as the server sent it (got <= limit here)
+				if (n > limit - got)
 				{
 					Close();
-					return status == 200 ? -2 : status;
+					return keep_body ? -2 : status;
 				}
 				if (!ReadBytes(size_t(n), sink) || !ReadLine(line, 16))
 				{
@@ -766,7 +780,7 @@ struct TlsHttp::Impl
 			if (size_t(length) > limit)
 			{
 				Close();
-				return status == 200 ? -2 : status;
+				return keep_body ? -2 : status;
 			}
 			if (!ReadBytes(size_t(length), sink))
 			{
@@ -784,7 +798,7 @@ struct TlsHttp::Impl
 				if (got + have > limit)
 				{
 					Close();
-					return status == 200 ? -2 : status;
+					return keep_body ? -2 : status;
 				}
 				ReadBytes(have, sink);
 				got += have;
@@ -867,6 +881,16 @@ int TlsHttp::Get(const std::string& start_url, std::vector<uint8_t>& out, size_t
 			{
 				url = Resolve(u, location);
 				out.clear();
+				// 2.4.0 (Snes9x PS5 2.10's, as Stella PS5 1.0.2): never from HTTPS down to plain HTTP. The updater's
+				// trust rests on the TLS of GitHub's answer (the zip's SHA-256 comes in it); a redirect to http://
+				// would hand what follows to anyone on the way. An address that starts in http:// (the host tests'
+				// servers) is left as it is.
+				if (u.tls && url.compare(0, 7, "http://") == 0)
+				{
+					OrbisLog("[https] %s redirects to %s, from HTTPS to plain HTTP: not followed", start_url.c_str(), url.c_str());
+					status = kRefusedRedirect;
+					break;
+				}
 				continue;
 			}
 			break;
@@ -879,6 +903,70 @@ int TlsHttp::Get(const std::string& start_url, std::vector<uint8_t>& out, size_t
 			usleep(100 * 1000);
 	}
 	if (status != 200)
+		out.clear();
+	return status;
+}
+
+int TlsHttp::Send(const std::string& start_url, const std::string& body, const std::string& user_agent, const char* what,
+	std::vector<uint8_t>& out, size_t max_bytes, bool (*allowed)(const std::string&))
+{
+	out.clear();
+	if (!m->NetUp())
+		return -1;
+	if (!m->SetUpTls())
+		return -1;
+	const double t0 = Now();
+	std::string url = start_url, why;
+	int status = -1, connections = 0;
+	for (int hop = 0; hop <= 3; hop++)
+	{
+		Url u;
+		if (!ParseUrl(url, u))
+		{
+			OrbisLog("[https] %s: not an address I can fetch", what);
+			return -1;
+		}
+		std::string location;
+		bool nothing_back = false;
+		status = -1;
+		why.clear();
+		for (int conn_try = 0; conn_try < 2; conn_try++)
+		{
+			const bool reused = m->fd >= 0 && m->conn_host == u.host && m->conn_port == u.port && m->tls == u.tls;
+			if (!reused)
+			{
+				connections++;
+				why = m->Connect(u);
+				if (!why.empty())
+					break;
+			}
+			status = m->Exchange(u, out, max_bytes, location, why, &nothing_back, body, user_agent, true);
+			if (status == -1)
+				m->Close();
+			// a kept connection the server had closed in the meantime (nothing came back): once more on a new one. The
+			// server had closed it, so it did not take the first one (RetroAchievements answers a repeated unlock with
+			// "already unlocked" anyway).
+			if (!(status == -1 && reused && nothing_back))
+				break;
+		}
+		if (body.empty() && (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) &&
+			!location.empty())
+		{
+			url = Resolve(u, location);
+			out.clear();
+			if ((u.tls && url.compare(0, 7, "http://") == 0) || (allowed && !allowed(url)))
+			{
+				OrbisLog("[https] %s: a redirect to another address, not followed", what);
+				status = kRefusedRedirect;
+				break;
+			}
+			continue;
+		}
+		break;
+	}
+	OrbisLog("[https] %s %s -> %d, %zu bytes, %.0f ms%s%s%s", body.empty() ? "GET" : "POST", what, status, out.size(),
+		(Now() - t0) * 1000.0, connections ? "" : " (kept connection)", why.empty() ? "" : ": ", why.c_str());
+	if (status < 0)
 		out.clear();
 	return status;
 }

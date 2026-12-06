@@ -54,6 +54,9 @@ struct Settings
 	std::string netplay_address;
 	int netplay_port = 55435;
 	int netplay_players = 1; // 1-4: this console's controllers 1 to n
+	// 2.4.0: RetroAchievements' hardcore mode (fe_ra.h), on unless the player turns it off, as RetroAchievements asks. It
+	// matters only with an account (Settings, RetroAchievements); the login itself is kept in retroachievements/login.txt.
+	bool ra_hardcore = true;
 
 	void Load();
 	// Writes the settings: the global file, and -- while a game with its own settings runs -- that game's file

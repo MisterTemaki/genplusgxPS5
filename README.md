@@ -76,10 +76,25 @@ Genesis Plus GX PS5 only uses `/data/genplus/`, `/data/homebrew/PPSA99921/` and 
 
 ## Versions
 
-Every release carries its version in the file name: `GenesisPlusGXPS5-v2.3.0.elf` and `genplus-ps5-v2.3.0-src.zip`
+Every release carries its version in the file name: `GenesisPlusGXPS5-v2.4.0.elf` and `genplus-ps5-v2.4.0-src.zip`
 (`make dist`). One ELF does both: the GPU draws the picture, or the CPU with Settings, SYSTEM, Renderer (from 2.1.1
 on, releases no longer carry a separate CPU-only ELF; `make ps5` without PS5_VULKAN still builds one). When updating, replace the old ELF with the new one in your autoload or Payload Manager. In this
 README, "`GenesisPlusGXPS5.elf`" always means the current release's ELF.
+
+**2.4.0:** **RetroAchievements** ([retroachievements.org](https://retroachievements.org)), as Snes9x PS5 2.11 has it,
+with RetroAchievements' own client library, rcheevos 12.5.0: log in from Settings, RetroAchievements; games are
+recognised the way RetroArch recognises them (a cartridge by its ROM file, a Sega CD disc by its first sector) and their
+memory is read the way RetroArch reads it from Genesis Plus GX, so the sets made with it work the same; achievements
+unlock as you play, with small notifications over the game, leaderboards, rich presence and an Achievements list in the
+pause menu. Hardcore mode is on by default (no loading of states, no cheats, no rewind, no netplay, no Europe (PAL)
+region). Without an account nothing changes and nothing is sent. **Send the 2.4.0 payload once**
+(`GenesisPlusGXPS5-v2.4.0.elf`): the helper makes the requests, and an older helper doesn't know them. See
+[RetroAchievements](#retroachievements), and its note on hardcore mode.
+- The helper's HTTPS client is Snes9x PS5's newer one: it never follows a redirect from HTTPS down to plain HTTP (the
+  updater's trust rests on the TLS of GitHub's answer), and a chunked answer whose chunk size is near 2^64 can't make it
+  read past its limit.
+- The messages shown over the game are written to `boot.log` too (`[osd]` lines, with Debug logs on).
+- NNN host tests, a new group for RetroAchievements among them.
 
 **2.3.0:** **Netplay**: up to four players on up to four PS5 consoles, as Snes9x PS5 2.12 has it (its rollback
 engine, the same author's, MIT): one console hosts, the others join it by IP address and port, and rollback keeps the
@@ -633,6 +648,105 @@ unless the settings choose one.
 Two players: player 2 is the second signed-in user's controller. With a 4-player adapter (Settings, CONTROLS),
 up to four: players 2 to 4 are the other signed-in users. The light bar shows the player.
 
+## RetroAchievements
+
+[RetroAchievements](https://retroachievements.org) adds achievements, leaderboards and rich presence (what you are doing
+in the game, shown on your profile) to Mega Drive / Genesis, Sega CD, Master System, Game Gear and SG-1000 games.
+Genesis Plus GX PS5 uses RetroAchievements' own client library, **rcheevos 12.5.0** (MIT, `ps5/third_party/rcheevos`),
+through its `rc_client` interface, as Snes9x PS5 2.11 does (this is its code, the same author's).
+
+**Logging in**
+
+1. Make an account on [retroachievements.org](https://retroachievements.org) (on a computer or a phone).
+2. On the shelf: **Triangle** (Settings) > **RetroAchievements** (the first row of SYSTEM) > **Log in**.
+3. Type your user name on the on-screen keyboard (OPTIONS is Done), then your password: it is shown as `*****`.
+4. The screen says *name* **(points)**; the Settings row says the same. Next time the app logs in by itself at start,
+   quietly. If that login no longer works (a changed password, an expired login), nothing pops up and nothing changes in
+   the games (as without an account): Settings, RetroAchievements says what is wrong and offers **Log in** again. If it
+   failed only because the network (or the server) was down, or the helper was an older one, it is tried again by
+   itself, every 10 s at first, then less often (at most every 5 minutes), on the shelf and in games (not while you type
+   a login on the keyboard); and starting a game tries it again at once, before the game's first frame, unless the last
+   try was less than 5 s before (so the game is a normal session, hardcore included, when the login goes through).
+5. **Log out** on the same screen deletes the saved login.
+
+Without an account nothing changes: the menus are 2.3.0's, and the app sends nothing to RetroAchievements.
+
+**Playing**
+
+- When a game starts, the app works out its RetroAchievements hash the way RetroAchievements (and RetroArch) does:
+  - a cartridge (Mega Drive, Master System, Game Gear, SG-1000): the MD5 of its ROM file, the whole file as it is; for a
+    `.zip` or `.7z` the ROM inside it, so a zipped ROM is the same game as the loose one (ROMs on a network share too);
+  - a Sega CD disc (`.cue`, `.chd`, `.iso`): the MD5 of the first 512 bytes of the disc's first sector, as the core
+    reads them when it opens the disc (the same disc as a `.cue` or a `.chd` is the same game);
+  and asks for the game's achievements.
+- The game's memory is read as RetroArch reads it from Genesis Plus GX (rcheevos's `rc_libretro.c`): the 68000's RAM
+  and the battery RAM; for a Sega CD game, the 68000's RAM and the PRG-RAM through the memory map the core gives. So the
+  sets made with RetroArch's Genesis Plus GX work the same here.
+- A small box at the bottom left of the picture says **N of M achievements unlocked** and whether hardcore is on, or **No
+  achievements for this game**, or **Unknown game: no achievements** (a ROM RetroAchievements doesn't know: a hack, a bad
+  dump, a different revision).
+- Each unlock shows its title, description, points and badge (the badge picture is downloaded once and kept in
+  `retroachievements/badges/`; a damaged file there is downloaded again). Leaderboard attempts (started, failed,
+  submitted, your rank), a mastered game, and the live leaderboard value and challenge markers (top right) show the same
+  way. The boxes never pause or slow the game and go away by themselves after a few seconds.
+- **Pause menu > Achievements**: every achievement of the game, locked or unlocked, with its description, points and,
+  where the set measures it, the progress (`60/100`). Read-only.
+- A save state keeps RetroAchievements' progress (hit counts...) beside it, in `<state>.ra`: loading the state (outside
+  hardcore) brings that progress back.
+
+**Hardcore mode** (Settings, RetroAchievements, or the pause menu; **on by default**, as RetroAchievements asks)
+
+- Hardcore unlocks count double on RetroAchievements and are the ones its leaderboards use. In hardcore, as
+  RetroAchievements requires: **no state can be loaded** (saving one still works), **no cheats** (the cheats stay in
+  their file and the list, but none reaches the game; the cheat manager is closed), **no rewind**, and **no netplay**.
+  The pause menu shows those rows greyed with *Off in hardcore mode*. **The region can't be Europe (PAL)**
+  (RetroAchievements forbids it for Genesis Plus GX in hardcore): with an account and hardcore on, a game whose region
+  is set to Europe (PAL) runs as Auto (Settings shows *Auto (hardcore mode)*; the setting itself is kept); a game
+  started with Europe (PAL) and hardcore off can't switch to hardcore until another region is chosen (the pause menu
+  says so). Pausing many times in a row is limited, as RetroAchievements' library asks (pausing over and over would be
+  a slow motion): "you can pause again in N s".
+- Fast forward (R2) stays: RetroAchievements allows it. Genesis Plus GX PS5 has no slow motion or frame advance.
+- **Turning hardcore on during a game resets the game** (RetroAchievements doesn't allow switching in the middle of a
+  session). Turning it off is allowed at any time. During a netplay session it stays off.
+- The restrictions apply only while the game has achievements or leaderboards: for an unknown game, a game without a set,
+  or with no connection, states, cheats and rewind work as usual. A game whose achievements couldn't be had for want of
+  a connection asks for them again by itself (every 10 s at first, at most every 5 minutes). If the connection comes
+  back during such a game and its achievements load then, that game counts as **softcore** until it is closed (states
+  and cheats were allowed before; the pause menu's Hardcore row says *On (next game)*); turning hardcore on in the pause
+  menu resets it into a hardcore session.
+- **Important: hardcore unlocks need RetroAchievements' approval of the emulator.** RetroAchievements' server turns
+  hardcore unlocks from an emulator it doesn't recognise (by its User-Agent, here `GenesisPlusGXPS5/2.4.0 (PlayStation 5)
+  GenesisPlusGX/1.7.4 rcheevos/12.5`) into softcore unlocks, and may show a "Warning: Unsupported Emulator" notice at
+  game start. Genesis Plus GX PS5 has not been submitted to RetroAchievements for that approval. Until it is approved,
+  unlocks are recorded, as softcore.
+
+**Network and privacy**
+
+- The app can't use the console's HTTPS once it is out of its sandbox, so the **helper** (the payload) makes the requests
+  to `https://retroachievements.org/dorequest.php` and fetches the badges from `https://media.retroachievements.org`,
+  with its own HTTPS (Mbed TLS, certificates checked). It fetches nothing else for the app. The game never waits for it.
+- Your **password** is sent once, when you log in, and never stored or logged. What is kept is the **token** the server
+  answers with, in `/data/genplus/retroachievements/login.txt`, readable by its owner only. The token and the password
+  are blanked out of every log line (`[redacted]`), in the app's log and the helper's.
+- Sent to RetroAchievements while you play: your user name and token, the game's hash, the unlocks and leaderboard
+  scores, and every two minutes the rich presence text. Nothing about your other games or files.
+- **No network, or the server down:** the game plays normally and one box says achievements are unavailable. An unlock
+  earned while the connection is lost is kept and sent again by itself (rcheevos retries, waiting up to two minutes
+  between tries, also once you are back on the shelf, where its box is shown too); the boxes say *Offline* and then
+  *Back online*. A slow answer (no answer within a minute) counts the same way: it is tried again. rcheevos keeps such
+  unlocks in memory only: one still waiting when the app closes is lost (the achievement unlocks again the next time
+  its conditions are met).
+- **An older helper** (2.3.0's or earlier, still running from your autoload): it doesn't know these requests, and the
+  app says so: "Update the helper: send the GenesisPlusGXPS5-v2.4.0.elf payload." Put the current ELF in your autoload.
+  If you send it while the app runs, the login is tried again by itself (as above): no need to restart the app.
+
+**Tests:** the whole chain on Linux, the real helper in front of a local stand-in of RetroAchievements' server that
+answers in the format rcheevos's own tests record (login with a password and with the token, a wrong password, an
+expired token, the game's set, unlocks from the game's 68000 RAM and battery RAM, a leaderboard, rich presence, mastery,
+hardcore's rules, the region, netplay refused, no network, the server lost and back, an older helper, the logs), the
+hash of plain, zipped and 7-Zip ROMs of each cartridge system, and a Sega CD disc as a `.cue` and a `.chd` (its hash,
+and its memory through the core's memory map).
+
 ## Netplay
 
 Up to four players on up to four PS5 consoles, each running Genesis Plus GX PS5 and the same game, as RetroArch's netplay
@@ -665,6 +779,9 @@ does it (it is not compatible with RetroArch: only Genesis Plus GX PS5 consoles 
 
 During a session:
 - **Off:** fast forward, rewind and cheats (the cheats that were on come back when it ends). Power cycle is off.
+  RetroAchievements' achievements wait for the end of the session (they start over from the game as it is then), and
+  a session can't start while hardcore mode applies (turn it off in the pause menu first), nor can hardcore be turned
+  on during one.
 - **Only the host** loads states and resets the game; every console then goes on from it.
 - **The host's settings apply:** the pad type (3 or 6 buttons) and the 4-player adapter. Settings that change how the
   game runs and can't change in the middle of it must be the same on every console, or the host refuses the console
@@ -728,6 +845,9 @@ Every change is saved at once, and the game gets it at once. This is Snes9x PS5'
     banks), and taking them back -- at the next bank switch, or whenever a cheat was switched -- wrote 0 over the
     ROM's byte (the code's missing reference). The core now applies them at once and keeps the byte each patch
     replaces (`orig` in its cheat table), which is what it puts back.
+- **RetroAchievements' hardcore mode** (2.4.0) and **netplay** take the cheats out of the game while they apply: the
+  cheats stay in their file and the list (the file isn't looked at meanwhile), the cheat manager is closed, and the ones
+  that are on come back after.
 
 ## Settings
 
@@ -758,7 +878,8 @@ Triangle on the shelf, or "Settings" in the pause menu:
   - Changes apply at once, in the game too, and are saved in `genplus-ps5.ini` (`pad_type`, `multitap`,
     `btn_a`...`btn_mode`).
 - **Library:** download covers.
-- **System:** **Language** (see [Language](#language)); **Renderer** -- GPU (the default in the GPU build) or CPU,
+- **System:** **RetroAchievements** (log in, hardcore mode, log out: see [RetroAchievements](#retroachievements));
+  **Language** (see [Language](#language)); **Renderer** -- GPU (the default in the GPU build) or CPU,
   applied at the next start (see [The GPU renderer](#the-gpu-renderer)); **Performance log** (Off by default, see
   [Performance log](#performance-log)); **Debug logs** (Off by default since 2.0) -- see [Debugging](#debugging-logs-and-crashes);
   **Updates** -- see [Updates](#updates).
@@ -1224,7 +1345,8 @@ The build has three stages:
   - `ProsperoAudio.cpp`: `libSceAudioOut`, lock-free ring buffer, output thread;
   - `ProsperoInput.cpp`: `libScePad` + `libSceUserService`, several players, read from any thread;
   - `ProsperoJailbreak.cpp` / `ProsperoHelper.cpp`: both sides of the sandbox request and the covers list;
-    `helper_data.cpp` builds the helper into the app;
+    `helper_data.cpp` builds the helper into the app; `ProsperoRaProxy.cpp`: the helper's side of the
+    RetroAchievements requests (2.4.0: only to RetroAchievements' addresses, only for this app);
   - `ProsperoInstall.cpp` + `install_data.cpp`: the app folder built into the installer, the install, and the
     `/user/appmeta` art;
   - `ProsperoCrash.cpp`: the crash printer and stage markers;
@@ -1254,6 +1376,11 @@ The build has three stages:
     time);
   - `fe_netscreen.cpp`, `fe_osk.cpp`, `fe_ui.cpp`: Settings > Network shares, its on-screen keyboard and the screens'
     common drawing; `fe_tabs.h`: the shelf's storage tabs;
+  - `fe_netplay.cpp`, `fe_netid.c`, `fe_publicip.cpp`: netplay (2.3.0): the session engine (Snes9x PS5 2.12's), what
+    identifies the game and what the core keeps between frames, this console's internet address;
+  - `fe_ra.cpp`, `fe_ranet.cpp`, `fe_ramenu.cpp`, `fe_rahash.cpp`, `fe_racore.c`: RetroAchievements (2.4.0): rcheevos's
+    `rc_client` and the overlay, the requests through the helper, the screens, the games' hashes, and the Sega CD
+    disc's first sector as the core read it (`cdd_load` wrapped at link time);
   - `third_party/`: minizip (unzip.c, ioapi.c), as in Snes9x; Mbed TLS 3.6.7 (`mbedtls/`, its `include/` and
     `library/` as released).
 - **`ps5/netfs/`**: network shares as folders (from Snes9x PS5): `shares.txt` (`netfs_share.cpp`, `netfs_edit.cpp`),
@@ -1269,6 +1396,8 @@ The build has three stages:
   own tests are `test-netfs` (an in-memory share), `make test-nfs` (the NFS backend on a mock and on loopback
   sockets), `make test-nfs-server` (a real unfsd), `smb-test` (a real Samba, skipped without `smbd`) and
   `make test-tabs`.
+- **`ps5/third_party/rcheevos/`**: RetroAchievements' client library, rcheevos 12.5.0 (MIT), unchanged (its
+  `README.genplusps5` says what is built).
 - **`ps5/third_party/glslang/`**: glslang 15.1.0's compiler and SPIR-V back end (no HLSL, no SPIRV-Tools), with
   its two generated headers.
 - **`ps5/proto/native/`**: ps5-native-app-boilerplate's tools (BlackBearReloaded, GPL-3.0), taken from PS5SX2
@@ -1340,6 +1469,9 @@ The build has three stages:
 - **The network share code** (`ps5/netfs/`, the Network shares screen, the on-screen keyboard) and the shelf's
   storage tabs come from Snes9x PS5, where they are by [thatboialex](https://github.com/thatboialex) (pull request
   #3).
+- **rcheevos** 12.5.0 ([github.com/RetroAchievements/rcheevos](https://github.com/RetroAchievements/rcheevos),
+  RetroAchievements.org): MIT (`ps5/third_party/rcheevos/LICENSE`), RetroAchievements' client library. The
+  RetroAchievements code around it (`fe_ra*.cpp`, `ProsperoRaProxy.cpp`) is Snes9x PS5 2.11's, the same author's (MIT).
 - **Mbed TLS** 3.6.7 ([github.com/Mbed-TLS/mbedtls](https://github.com/Mbed-TLS/mbedtls), the Mbed TLS
   contributors): Apache-2.0 (`ps5/frontend/third_party/mbedtls/LICENSE`).
 - **Mozilla's CA certificate list** (`ps5/frontend/data/cacert.pem`, as packaged by

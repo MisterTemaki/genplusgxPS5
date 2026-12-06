@@ -21,6 +21,12 @@ void SettingsMenu();
 // Settings > Network shares: the SMB and NFS shares games are read from (fe_netscreen.cpp, from Snes9x PS5).
 void NetworkMenu();
 
+// 2.4.0: Settings, RetroAchievements (log in / out, hardcore mode), its row's value, and the pause menu's Achievements
+// list (fe_ramenu.cpp)
+void RetroAchievementsMenu();
+std::string RetroAchievementsValue();
+void AchievementsMenu();
+
 // Shows a message box until Cross / Circle is pressed (errors such as a game that won't start).
 void MessageBox(const std::string& title, const std::string& text);
 } // namespace fe

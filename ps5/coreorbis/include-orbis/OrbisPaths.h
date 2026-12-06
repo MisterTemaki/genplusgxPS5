@@ -49,5 +49,10 @@ void OrbisLogSetEnabled(bool on);
 // Reads the setting again and applies it (the helper, which keeps running, calls this for each request).
 void OrbisLogRefresh();
 bool OrbisLogEnabled();
+// 2.4.0: a text no log line may show (the RetroAchievements token; a password while it is sent): from now on every
+// occurrence is written as "[redacted]" (texts under 4 characters are ignored; at most 16 are kept). Unredact forgets
+// one (a password once its login is answered).
+void OrbisLogRedact(const std::string& secret);
+void OrbisLogUnredact(const std::string& secret);
 // The open log's file descriptor, for the crash handler's signal-safe write(); -1 before it is open.
 int OrbisLogFd();

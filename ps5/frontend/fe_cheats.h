@@ -36,8 +36,8 @@ void GameClosing();
 void Frame();
 
 // 2.3.0: a netplay session takes the cheats out of the game (none applied, the file not looked at) and puts back the
-// ones that are on when it ends.
-void Suspend(bool suspended);
+// ones that are on when it ends; 2.4.0: so does RetroAchievements' hardcore mode. `why` names it in the log.
+void Suspend(bool suspended, const char* why = "netplay");
 bool Suspended();
 
 int Count(); // the usable cheats

@@ -25,7 +25,7 @@
 PS5_PAYLOAD_SDK ?= /opt/ps5-payload-sdk
 PS5_HOST ?= ps5
 PS5_PORT ?= 9021
-VERSION ?= 2.3.0
+VERSION ?= 2.4.0
 CORE_VERSION := 1.7.4
 # the GPU's shader tables, generated from shaders/presets.txt (see "shaders:" below)
 SLANG_CPP := build/gen/slang_presets.cpp
@@ -105,6 +105,8 @@ EMU_SRC := coreorbis/main-boot.cpp \
 	frontend/fe_games.cpp frontend/fe_http.cpp frontend/fe_covers.cpp frontend/fe_shelf.cpp \
 	frontend/fe_prefetch.cpp frontend/fe_coverfetch.cpp frontend/fe_coverworker.cpp \
 	frontend/fe_netscreen.cpp frontend/fe_osk.cpp frontend/fe_ui.cpp frontend/fe_netplay.cpp frontend/fe_publicip.cpp $(NETFS_SRC)
+# 2.4.0: RetroAchievements (fe_ra.h), its requests through the helper (fe_ranet.h), its screens and the games' hashes
+EMU_SRC += frontend/fe_ra.cpp frontend/fe_ramenu.cpp frontend/fe_ranet.cpp frontend/fe_rahash.cpp
 # the cheats (.cht files, the cheat manager): fe_cheatcode.cpp is under Genesis Plus GX's licence (libretro.c's decoding)
 EMU_SRC += frontend/fe_cheats.cpp frontend/fe_cheatcode.cpp frontend/fe_chtfile.cpp
 EMU_SRC += frontend/fe_border.cpp frontend/fe_borderimg.cpp frontend/fe_borderfetch.cpp
@@ -129,12 +131,13 @@ define LZMA7Z_NAMES_CHECK
 	@touch $@
 endef
 # a C bridge to the core's own state (the Sega CD backup RAM), built with the core's defines and headers
-BRIDGE_C_SRC := frontend/fe_bram.c frontend/fe_netid.c
+# (2.4.0: fe_racore.c, the disc's first sector for RetroAchievements: both links wrap cdd_load with it, CHD_WRAP)
+BRIDGE_C_SRC := frontend/fe_bram.c frontend/fe_netid.c frontend/fe_racore.c
 # the payloads: the helper, and the installer (= helper + install)
 # (the helper also downloads the covers in the background: fe_coverworker.cpp, with the app's HTTPS code)
 HELPER_SRC := coreorbis/orbis-shims/orbis_paths.cpp coreorbis/orbis-shims/ProsperoNotify.cpp \
 	coreorbis/orbis-shims/ProsperoHelper.cpp coreorbis/orbis-shims/ProsperoCrash.cpp coreorbis/orbis-shims/ProsperoMigrate.cpp \
-	coreorbis/orbis-shims/ProsperoUpdate.cpp \
+	coreorbis/orbis-shims/ProsperoUpdate.cpp coreorbis/orbis-shims/ProsperoRaProxy.cpp \
 	frontend/fe_http.cpp frontend/fe_coverfetch.cpp frontend/fe_coverworker.cpp frontend/fe_tlshttp.cpp
 # the helper's own HTTPS (fe_tlshttp.cpp): Mbed TLS 3.6 (Apache-2.0), with fe_mbedtls_config.h on its default settings
 MBEDTLS := frontend/third_party/mbedtls
@@ -142,11 +145,29 @@ MBEDTLS_SRC := $(sort $(wildcard $(MBEDTLS)/library/*.c))
 MBEDTLS_FLAGS := -I$(MBEDTLS)/include -Ifrontend '-DMBEDTLS_USER_CONFIG_FILE="fe_mbedtls_config.h"'
 INSTALLER_SRC := installer/installer_main.cpp $(HELPER_SRC) coreorbis/orbis-shims/ProsperoInstall.cpp
 
+# 2.4.0: RetroAchievements' client library, rcheevos 12.5.0 (MIT, third_party/rcheevos/README.genplusps5): rc_client, the
+# server API, the runtime, the cartridges' hash (rhash, without the disc, encrypted and zip hashers: fe_rahash.cpp has the
+# ROM's bytes, or the disc's first sector from the core) and rc_libretro.c (the game's memory as RetroArch maps it). C,
+# built into the eboot and the host app; its headers and sources are prerequisites of its objects.
+RCHEEVOS := third_party/rcheevos
+RCHEEVOS_SRC := $(addprefix $(RCHEEVOS)/src/,rc_client.c rc_compat.c rc_util.c rc_version.c rc_libretro.c \
+	rapi/rc_api_common.c rapi/rc_api_info.c rapi/rc_api_runtime.c rapi/rc_api_user.c \
+	rcheevos/alloc.c rcheevos/condition.c rcheevos/condset.c rcheevos/consoleinfo.c rcheevos/format.c rcheevos/lboard.c \
+	rcheevos/memref.c rcheevos/operand.c rcheevos/rc_validate.c rcheevos/richpresence.c rcheevos/runtime.c \
+	rcheevos/runtime_progress.c rcheevos/trigger.c rcheevos/value.c rhash/hash.c rhash/hash_rom.c rhash/md5.c)
+RCHEEVOS_HDR := $(wildcard $(RCHEEVOS)/include/*.h $(RCHEEVOS)/src/*.h $(RCHEEVOS)/src/*/*.h)
+RCHEEVOS_FLAGS := -I$(RCHEEVOS)/include -I$(RCHEEVOS)/src -I$(ROOT)/libretro/libretro-common/include -DRC_HASH_NO_DISC \
+	-DRC_HASH_NO_ENCRYPTED -DRC_HASH_NO_ZIP
+# fe_ra.cpp prints rcheevos's version (src/rc_version.h) and maps the memory with src/rc_libretro.h
+%/port/frontend/fe_ra.o: EXTRA_FLAGS = -I$(RCHEEVOS)/src
+%/port/frontend/fe_ra.o: $(RCHEEVOS_HDR)
+%/port/frontend/fe_rahash.o: $(RCHEEVOS_HDR)
+
 CORE_INCS := $(addprefix -I$(ROOT)/,$(CORE_DIRS)) -I$(ROOT)/$(CHD)/src -I$(ROOT)/$(CHD)/include \
 	-I$(ROOT)/$(CHD)/deps/zstd-1.5.6/lib -I$(ROOT)/$(CHD)/deps/zstd-1.5.6/common -I$(ROOT)/$(CHD)/deps/lzma-24.05/include \
 	-I$(ROOT)/$(CHD)/deps/zlib-1.3.1 -I$(ROOT)/libretro -I$(ROOT)/libretro/libretro-common/include
 INCS := -Inetfs -Icoreorbis/include-orbis -Icoreorbis/orbis-shims -Ifrontend -isystem $(ROOT)/libretro/libretro-common/include \
-	-isystem $(ROOT)/$(CHD)/deps/zlib-1.3.1
+	-isystem $(ROOT)/$(CHD)/deps/zlib-1.3.1 -I$(RCHEEVOS)/include
 DEFS := -DGENPLUS_PS5_VERSION='"$(VERSION)"' -DGENPLUS_CORE_VERSION='"$(CORE_VERSION)"' -DGENPLUS_TITLE_ID='"$(TITLE_ID)"' -DGENPLUS_UPDATE_REPO='"$(UPDATE_REPO)"'
 MINIZIP_FLAGS := -DNOUNCRYPT -I$(ROOT)/$(CHD)/deps/zlib-1.3.1 -w
 PORT_WARN := -Wall -Wextra -Werror -Wno-unused-parameter -Wno-missing-field-initializers
@@ -177,7 +198,7 @@ GAMEDB_DEFS := -DGAMEDB_TSV='"$(abspath frontend/data/nointro.tsv)"' -DEXTRACRC_
 %/port/frontend/fe_tlshttp.o: frontend/data/cacert.pem frontend/fe_mbedtls_config.h
 # the CHD read-ahead (fe_chdcache.cpp) sees libchdr's header; the link wraps chd_read and chd_close with it
 %/port/frontend/fe_chdcache.o: EXTRA_FLAGS = -I$(ROOT)/$(CHD)/include
-CHD_WRAP := --wrap=chd_read --wrap=chd_close
+CHD_WRAP := --wrap=chd_read --wrap=chd_close --wrap=cdd_load
 # the helper payload is installer_main.cpp without the install step
 %/port/installer/helper_main.o: EXTRA_FLAGS = -DGENPLUS_HELPER_ONLY
 
@@ -224,6 +245,7 @@ PS5_INSTALLER_OBJ := $(patsubst %.cpp,$(PS5_OUT)/port/%.o,$(INSTALLER_SRC)) $(PS
 PS5_LIBSMB2_OBJ := $(patsubst $(LIBSMB2)/%.c,$(PS5_OUT)/libsmb2/%.o,$(LIBSMB2_SRC))
 PS5_LIBNFS_OBJ := $(patsubst $(LIBNFS)/%.c,$(PS5_OUT)/libnfs/%.o,$(LIBNFS_SRC))
 PS5_LZMA7Z_OBJ := $(patsubst $(LZMA7Z)/%.c,$(PS5_OUT)/lzma7z/%.o,$(LZMA7Z_SRC))
+PS5_RCHEEVOS_OBJ := $(patsubst $(RCHEEVOS)/src/%.c,$(PS5_OUT)/rcheevos/%.o,$(RCHEEVOS_SRC))
 
 ps5: $(PS5_OUT)/GenesisPlusGXPS5.elf
 # the core alone
@@ -263,6 +285,10 @@ $(PS5_OUT)/lzma7z/%.o: $(LZMA7Z)/%.c $(wildcard $(LZMA7Z)/*.h)
 	$(PS5_CC) $(PS5_OPT) $(LZMA7Z_FLAGS) -c -o $@ $<
 $(PS5_OUT)/lzma7z/names.ok: $(PS5_LZMA7Z_OBJ)
 	$(call LZMA7Z_NAMES_CHECK,$(PS5_PAYLOAD_SDK)/bin/llvm-nm,$^)
+
+$(PS5_OUT)/rcheevos/%.o: $(RCHEEVOS)/src/%.c $(RCHEEVOS_HDR)
+	@mkdir -p $(dir $@)
+	$(PS5_CC) -O2 -fPIC -march=znver2 $(RCHEEVOS_FLAGS) -w -c -o $@ $<
 $(PS5_OUT)/port/coreorbis/orbis-shims/ProsperoGpu.o: EXTRA_FLAGS = $(PS5_GPU_DEFS)
 
 $(PS5_OUT)/port/installer/helper_main.o: installer/installer_main.cpp coreorbis/include-orbis/*.h coreorbis/orbis-shims/*.h
@@ -360,7 +386,7 @@ build/app/app_crt.o build/app/app_cpp_runtime.o: build/app/%.o: $(NATIVE)/toolin
 		-c -o $@ $<
 
 EBOOT_OBJS = build/app/app_crt.o build/app/app_cpp_runtime.o $(PS5_CORE_OBJ) $(PS5_EMU_OBJ) $(PS5_LIBSMB2_OBJ) $(PS5_LIBNFS_OBJ) \
-	$(PS5_LZMA7Z_OBJ) $(PS5_OUT)/helper_data.o
+	$(PS5_LZMA7Z_OBJ) $(PS5_RCHEEVOS_OBJ) $(PS5_OUT)/helper_data.o
 ifeq ($(PS5_VULKAN),)
 build/app/genplus-pie.elf: $(EBOOT_OBJS) $(NATIVE)/tooling/native/ps5-pie.ld $(NATIVE)/tooling/native/ehframe.ld \
 		$(NATIVE)/tooling/native/app-symbols.map $(NATIVE)/tooling/native/localize.map $(PS5_OUT)/lzma7z/names.ok
@@ -477,6 +503,7 @@ HOST_INSTALLER_OBJ := $(patsubst %.cpp,$(HOST_OUT)/port/%.o,$(INSTALLER_SRC) hos
 HOST_LIBSMB2_OBJ := $(patsubst $(LIBSMB2)/%.c,$(HOST_OUT)/libsmb2/%.o,$(LIBSMB2_SRC))
 HOST_LIBNFS_OBJ := $(patsubst $(LIBNFS)/%.c,$(HOST_OUT)/libnfs/%.o,$(LIBNFS_SRC))
 HOST_LZMA7Z_OBJ := $(patsubst $(LZMA7Z)/%.c,$(HOST_OUT)/lzma7z/%.o,$(LZMA7Z_SRC))
+HOST_RCHEEVOS_OBJ := $(patsubst $(RCHEEVOS)/src/%.c,$(HOST_OUT)/rcheevos/%.o,$(RCHEEVOS_SRC))
 
 host-core: $(HOST_CORE_OBJ)
 host: $(HOST_OUT)/genplus-ps5-host $(HOST_OUT)/genplus-ps5-installer $(HOST_OUT)/genplus-ps5-helper
@@ -516,6 +543,11 @@ $(HOST_OUT)/lzma7z/%.o: $(LZMA7Z)/%.c $(wildcard $(LZMA7Z)/*.h)
 $(HOST_OUT)/lzma7z/names.ok: $(HOST_LZMA7Z_OBJ)
 	$(call LZMA7Z_NAMES_CHECK,nm,$^)
 
+# rcheevos under the sanitizers too (it parses what the server sends)
+$(HOST_OUT)/rcheevos/%.o: $(RCHEEVOS)/src/%.c $(RCHEEVOS_HDR)
+	@mkdir -p $(dir $@)
+	$(HOST_CC) $(HOST_OPT) $(HOST_SAN) $(RCHEEVOS_FLAGS) -w -c -o $@ $<
+
 $(HOST_OUT)/port/installer/helper_main.o: installer/installer_main.cpp coreorbis/include-orbis/*.h coreorbis/orbis-shims/*.h
 	@mkdir -p $(dir $@)
 	$(HOST_CXX) -std=c++17 $(HOST_OPT) $(HOST_SAN) $(DEFS) $(INCS) $(PORT_WARN) $(EXTRA_FLAGS) -c -o $@ $<
@@ -553,8 +585,8 @@ $(HOST_OUT)/glslang/%.o: %.cpp
 	$(HOST_CXX) $(GLSLANG_FLAGS) -O2 -g1 -c -o $@ $<
 
 $(HOST_OUT)/genplus-ps5-host: $(HOST_CORE_OBJ) $(HOST_EMU_OBJ) $(HOST_LIBSMB2_OBJ) $(HOST_LIBNFS_OBJ) $(HOST_LZMA7Z_OBJ) \
-		$(HOST_OUT)/helper_data.o $(HOST_OUT)/slang_presets.o $(HOST_GLSLANG_OBJ) | $(HOST_OUT)/lzma7z/names.ok
-	$(HOST_CXX) $(HOST_SAN) -o $@ $(filter %.o,$^) -Wl,--wrap=chd_read -Wl,--wrap=chd_close $(NETFS_WRAP_GCC) -lpthread -lm -lvulkan
+		$(HOST_RCHEEVOS_OBJ) $(HOST_OUT)/helper_data.o $(HOST_OUT)/slang_presets.o $(HOST_GLSLANG_OBJ) | $(HOST_OUT)/lzma7z/names.ok
+	$(HOST_CXX) $(HOST_SAN) -o $@ $(filter %.o,$^) $(foreach w,$(CHD_WRAP),-Wl,$(w)) $(NETFS_WRAP_GCC) -lpthread -lm -lvulkan
 
 # netfs's own test: the netfs code, the stub backends and an in-memory share, linked with the same --wrap list
 HOST_NETFS_TEST_OBJ := $(patsubst %.cpp,$(HOST_OUT)/port/%.o,$(NETFS_CORE_SRC) netfs/backend_smb_stub.cpp netfs/backend_nfs_stub.cpp \

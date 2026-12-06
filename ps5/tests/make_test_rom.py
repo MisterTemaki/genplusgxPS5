@@ -13,6 +13,8 @@ first byte $42, or $FF while Cross is held.
 netplay (2.3.0, Mega Drive): pads 1 and 2 (ports A and B): the backdrop is red while pad 1's B is held, green while pad
 2's is, both yellow, black when neither; each pass adds the two pads' bytes into RAM ($FF0010, $FF0011), so two
 consoles that ran different pads end up with different states.
+ra (2.4.0, Mega Drive): RetroAchievements' test game: once a frame the pad's buttons held to RAM $FF0010, a frame counter
+to $FF0011, $5A to the battery RAM's second byte; red, green while B is held.
 cheat (any system), cdbioscheat: the backdrop's colour is read from RAM every frame ($FF0000 on the Mega Drive, $C000 on
 the 8-bit systems), where the ROM puts red at boot: a RAM cheat changes the picture's colour.
 """
@@ -121,6 +123,64 @@ def md_netplay():
     rom[0x180:0x18E] = b"GM 00000000-01"
     struct.pack_into(">II", rom, 0x1A0, 0, len(rom) - 1)
     struct.pack_into(">II", rom, 0x1A8, 0xFF0000, 0xFFFFFF)
+    rom[0x1F0:0x1F3] = b"JUE"
+    rom[0x200:0x200 + len(code)] = code
+    return bytes(rom)
+
+
+def md_ra():
+    # RetroAchievements (2.4.0): once a frame (the VDP's vertical blank, start to end) the pad's pressed buttons go to RAM
+    # $FF0010 (bit 4 = B), a frame counter to $FF0011, and $5A to the battery RAM's second byte ($200001); the picture as
+    # md()'s, red, green while B is held. Genesis Plus GX keeps the 68000's RAM in 16-bit words, its bytes swapped: RA
+    # addresses $0011 (the pad), $0010 (the counter), and $010001 for the battery RAM's byte.
+    head = bytes.fromhex(
+        "41F900C00004"      # lea $C00004,a0      VDP control
+        "43F900C00000"      # lea $C00000,a1      VDP data
+        "30BC8004"          # move.w #$8004,(a0)  mode 1
+        "30BC8144"          # move.w #$8144,(a0)  mode 2: display on, mode 5
+        "30BC8700"          # move.w #$8700,(a0)  backdrop: palette 0, colour 0
+        "13FC004000A10009"  # move.b #$40,$A10009 port A: TH is an output
+        "42B900FF0010"      # clr.l $FF0010
+    )
+    wait_in = bytes.fromhex("3810" "08040003")   # move.w (a0),d4; btst #3,d4 (in the vertical blank?)
+    body = bytes.fromhex(
+        "13FC004000A10003"  # move.b #$40,$A10003 TH high
+        "4E714E71"          # nop; nop
+        "103900A10003"      # move.b $A10003,d0
+        "1A00"              # move.b d0,d5
+        "4605"              # not.b d5
+        "0205003F"          # andi.b #$3F,d5      the buttons held, 1 = held
+        "13C500FF0010"      # move.b d5,$FF0010
+        "523900FF0011"      # addq.b #1,$FF0011
+        "13FC005A00200001"  # move.b #$5A,$200001 battery RAM
+        "323C000E"          # move.w #$000E,d1    red
+        "08000004"          # btst #4,d0          B
+        "6604"              # bne.s write
+        "323C00E0"          # move.w #$00E0,d1    green
+        # write:
+        "20BCC0000000"      # move.l #$C0000000,(a0)  CRAM write, address 0
+        "3281"              # move.w d1,(a1)
+    )
+    code = bytearray(head)
+    loop = len(code)
+    code += wait_in + bytes([0x67, (loop - (len(code) + len(wait_in) + 2)) & 0xFF])  # beq.s: not yet, again
+    wait2 = len(code)
+    code += wait_in + bytes([0x66, (wait2 - (len(code) + len(wait_in) + 2)) & 0xFF])  # bne.s: still in it
+    code += body
+    code += bytes([0x60, (loop - (len(code) + 2)) & 0xFF])  # bra.s loop
+    rom = bytearray([0xFF] * 0x20000)
+    struct.pack_into(">II", rom, 0, 0x00FFFE00, 0x00000200)
+    for v in range(2, 64):
+        struct.pack_into(">I", rom, v * 4, 0x00000200)
+    rom[0x100:0x200] = b" " * 0x100
+    rom[0x100:0x110] = b"SEGA MEGA DRIVE "
+    rom[0x120:0x150] = b"GENESIS PLUS GX PS5 RA TEST".ljust(48)
+    rom[0x150:0x180] = b"GENESIS PLUS GX PS5 RA TEST".ljust(48)
+    rom[0x180:0x18E] = b"GM 00000000-02"
+    struct.pack_into(">II", rom, 0x1A0, 0, len(rom) - 1)
+    struct.pack_into(">II", rom, 0x1A8, 0xFF0000, 0xFFFFFF)
+    rom[0x1B0:0x1B4] = b"RA\xf8\x20"  # backup RAM, odd bytes
+    struct.pack_into(">II", rom, 0x1B4, 0x200001, 0x20FFFF)
     rom[0x1F0:0x1F3] = b"JUE"
     rom[0x200:0x200 + len(code)] = code
     return bytes(rom)
@@ -243,6 +303,8 @@ def main():
             return md("ntsc", cdram=True, ramcolor=True)
         if region == "netplay":
             return md_netplay()
+        if region == "ra":
+            return md_ra()
         return md(region)
     cheat = region == "cheat"
     data = {"md": mega, "gen": mega, "bin": mega, "sms": lambda: sms(cheat), "gg": lambda: gg(cheat)}[ext]()

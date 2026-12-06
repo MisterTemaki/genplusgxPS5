@@ -395,13 +395,13 @@ void Frame()
 	}
 }
 
-void Suspend(bool suspended)
+void Suspend(bool suspended, const char* why)
 {
 	if (!s.loaded || s.suspended == suspended)
 		return;
 	s.suspended = suspended;
 	Apply(); // suspended: the core's reset only (the ROM gets its bytes back); else the cheats that are on again
-	OrbisLog("[cheats] %s", suspended ? "taken out for netplay" : "back after netplay");
+	OrbisLog("[cheats] %s %s", suspended ? "taken out for" : "back after", why);
 }
 
 bool Suspended()

@@ -12,6 +12,7 @@
 #include "fe_i18n.h"
 #include "fe_publicip.h"
 #include "fe_osk.h"
+#include "fe_ra.h"
 #include "fe_coverworker.h"
 #include "fe_settings.h"
 #include "fe_shelf.h"
@@ -131,6 +132,7 @@ void Present()
 {
 	ps5video::Present(0, 0, 0, 0, true);
 	emu::NetplayPoll(); // 2.3.0: the other consoles of a netplay session keep being answered
+	ra::Pump();         // 2.4.0: the RetroAchievements answers, on every menu screen
 }
 
 void Header(const char* subtitle)
@@ -265,6 +267,7 @@ enum SettingRow
 	S_NETWORK, // Network shares: a screen of its own (fe_netscreen.cpp); not over a game (its files may be on a share)
 	S_BORDERS_ALL, // Download all borders (an action)
 	H_SYSTEM,
+	S_RA, // 2.4.0: RetroAchievements, a screen of its own (fe_ramenu.cpp)
 	S_LANGUAGE,
 	S_RENDERER,
 	S_PERFLOG,
@@ -429,8 +432,16 @@ Row SettingRowFor(int s)
 				return {"Fast forward speed (hold R2)", "Unlimited"};
 			snprintf(buf, sizeof(buf), "%d%%", c.ff_speed);
 			return {"Fast forward speed (hold R2)", buf};
-		case S_REWIND: return {"Rewind (hold L2 + R2)", OnOff(c.rewind)};
-		case S_REGION: return {"Console region", emu::kRegions[c.region % emu::kRegionCount].name};
+		case S_REWIND:
+			// 2.4.0: RetroAchievements' hardcore mode turns it off (the setting is kept)
+			if (c.rewind && ra::HardcoreActive())
+				return {"Rewind (hold L2 + R2)", "Off (hardcore mode)"};
+			return {"Rewind (hold L2 + R2)", OnOff(c.rewind)};
+		case S_REGION:
+			// 2.4.0: Europe (PAL) is not allowed in hardcore: the game runs as Auto (emu::RegionPalRefused)
+			if (emu::RegionPalRefused())
+				return {"Console region", "Auto (hardcore mode)"};
+			return {"Console region", emu::kRegions[c.region % emu::kRegionCount].name};
 		case S_SPRITES: return {"Remove the sprite limit", OnOff(c.no_sprite_limit)};
 		case S_ADDON: return {"CD add-on (MD+ / MSU-MD)", emu::kAddOns[c.add_on % emu::kAddOnCount].name};
 		case H_CONTROLS: return {"CONTROLS (Mega Drive pad button  ->  PS5 button)", "", true, true};
@@ -442,6 +453,12 @@ Row SettingRowFor(int s)
 		case S_NETWORK: return {"Network shares", NetworkSummary()};
 		case S_BORDERS_ALL: return {"Download all borders", BorderDownloadValue()};
 		case H_SYSTEM: return {"SYSTEM", "", true, true};
+		case S_RA:
+		{
+			Row r = {"RetroAchievements", RetroAchievementsValue()};
+			r.raw_value = true; // a user name, translated already
+			return r;
+		}
 		case S_LANGUAGE: return {"Language", LanguageName(c.language)};
 		case S_RENDERER:
 		{
@@ -593,6 +610,14 @@ void SettingsScreen(bool over_game)
 			if (n.ok)
 			{
 				NetworkMenu();
+				nav = NavReader();
+			}
+		}
+		else if (id == S_RA)
+		{
+			if (n.ok)
+			{
+				RetroAchievementsMenu();
 				nav = NavReader();
 			}
 		}
@@ -1044,6 +1069,8 @@ PauseAction PauseMenu()
 		I_SETTINGS,
 		I_OWN,
 		I_CHEATS,
+		I_ACHIEVEMENTS, // 2.4.0: with a RetroAchievements account only
+		I_HARDCORE,     // 2.4.0: likewise
 		I_NETPLAY, // 2.3.0
 		I_RESET,
 		I_POWER,
@@ -1051,28 +1078,41 @@ PauseAction PauseMenu()
 		I_QUIT,
 		I_COUNT
 	};
-	int sel = I_RESUME;
+	int sel_id = I_RESUME; // the row the cursor is on, by item (2.4.0: rows come and go with the account)
 	std::string toast;
 	double toast_until = 0;
+	bool logged = false; // 2.4.0: what the menu shows, in the log once each time it opens (the host tests read it)
 
 	for (;;)
 	{
 		char buf[64];
-		std::vector<Row> rows(I_COUNT);
-		rows[I_RESUME] = {"Resume", ""};
+		std::vector<Row> all(I_COUNT);
+		all[I_RESUME] = {"Resume", ""};
 		snprintf(buf, sizeof(buf), T("Save state (slot %d)"), cfg.state_slot);
-		rows[I_SAVE] = {buf, ""};
+		all[I_SAVE] = {buf, ""};
 		snprintf(buf, sizeof(buf), T("Load state (slot %d)"), cfg.state_slot);
-		rows[I_LOAD] = {buf, "", emu::StateExists(cfg.state_slot)};
+		all[I_LOAD] = {buf, "", emu::StateExists(cfg.state_slot)};
 		snprintf(buf, sizeof(buf), T(emu::StateExists(cfg.state_slot) ? "%d (used)" : "%d (empty)"), cfg.state_slot);
-		rows[I_SLOT] = {"State slot", buf};
+		all[I_SLOT] = {"State slot", buf};
 		snprintf(buf, sizeof(buf), T("Load the previous state (slot %d)"), cfg.state_slot);
-		rows[I_UNDO] = {buf, "", emu::PreviousStateExists(cfg.state_slot)};
-		rows[I_SETTINGS] = {GameHasOwnSettings() ? "Settings (this game's)" : "Settings", ""};
-		rows[I_OWN] = {"Settings for this game", GameHasOwnSettings() ? "Its own" : "The global ones"};
+		all[I_UNDO] = {buf, "", emu::PreviousStateExists(cfg.state_slot)};
+		all[I_SETTINGS] = {GameHasOwnSettings() ? "Settings (this game's)" : "Settings", ""};
+		all[I_OWN] = {"Settings for this game", GameHasOwnSettings() ? "Its own" : "The global ones"};
 		const bool net = emu::NetplayActive();
 		const bool net_guest = net && !emu::NetplayIsHost();
-		rows[I_CHEATS] = {"Cheat manager", net ? "Off during netplay" : "", !net};
+		// 2.4.0: RetroAchievements: the game's achievements and the hardcore setting, with an account; in hardcore no state
+		// is loaded and no cheat applies
+		const bool ra_rows = ra::AccountActive();
+		const bool hardcore = ra::HardcoreActive();
+		all[I_CHEATS] = {"Cheat manager", net ? "Off during netplay" : hardcore ? "Off in hardcore mode" : "", !net && !hardcore};
+		{
+			Row r = {"Achievements", ra::GameSummary()};
+			r.raw_value = true; // translated already
+			r.plain = true;
+			all[I_ACHIEVEMENTS] = r;
+			all[I_HARDCORE] = {"Hardcore mode",
+				ra::HardcoreSetting() ? (ra::SessionSoftcore() ? "On (next game)" : "On") : "Off"};
+		}
 		{
 			// 2.3.0: the session's state, as the Netplay screen says it
 			const netplay::Status& st = emu::NetplayStatus();
@@ -1088,24 +1128,50 @@ PauseAction PauseMenu()
 				v = Fmt(T("Player %d"), st.first_local + 1);
 			else if (net)
 				v = T("Connecting...");
-			rows[I_NETPLAY] = {"Netplay", v};
-			rows[I_NETPLAY].raw_value = true;
+			all[I_NETPLAY] = {"Netplay", v};
+			all[I_NETPLAY].raw_value = true;
 		}
-		rows[I_RESET] = {"Reset", net_guest ? "The host's only, during netplay" : "", !net_guest};
-		rows[I_POWER] = {"Power cycle", net ? "Off during netplay" : "", !net};
+		all[I_RESET] = {"Reset", net_guest ? "The host's only, during netplay" : "", !net_guest};
+		all[I_POWER] = {"Power cycle", net ? "Off during netplay" : "", !net};
 		if (net_guest)
 		{
-			rows[I_LOAD].enabled = rows[I_UNDO].enabled = false;
-			rows[I_LOAD].value = rows[I_UNDO].value = "The host's only, during netplay";
+			all[I_LOAD].enabled = all[I_UNDO].enabled = false;
+			all[I_LOAD].value = all[I_UNDO].value = "The host's only, during netplay";
 		}
-		rows[I_LIST] = {"Back to the game list", ""};
-		rows[I_QUIT] = {"Quit Genesis Plus GX PS5", ""};
+		else if (hardcore)
+		{
+			all[I_LOAD].enabled = all[I_UNDO].enabled = false;
+			all[I_LOAD].value = all[I_UNDO].value = "Off in hardcore mode";
+		}
+		all[I_LIST] = {"Back to the game list", ""};
+		all[I_QUIT] = {"Quit Genesis Plus GX PS5", ""};
+		// the rows shown (2.4.0: the RetroAchievements ones with an account only), and the cursor on its item's row
+		std::vector<Row> rows;
+		std::vector<int> ids;
+		for (int id = 0; id < I_COUNT; id++)
+		{
+			if ((id == I_ACHIEVEMENTS || id == I_HARDCORE) && !ra_rows)
+				continue;
+			rows.push_back(all[size_t(id)]);
+			ids.push_back(id);
+		}
+		int sel = 0;
+		for (size_t k = 0; k < ids.size(); k++)
+			if (ids[k] <= sel_id)
+				sel = int(k); // the item, or the row before where it was
+		sel_id = ids[size_t(sel)];
+		if (!logged)
+			OrbisLog("[menu] pause menu (RetroAchievements rows: %s%s)", ra_rows ? "yes" : "no",
+				!ra_rows ? "" : (ra::HardcoreSetting() ? (ra::SessionSoftcore() ? ", hardcore: on (next game)" : ", hardcore: on") :
+				", hardcore: off"));
+		logged = true;
 
 		Background(true);
 		const std::string sys = emu::SystemName();
 		DrawOptionBox(emu::GameName(), rows, sel, true);
 		if (!sys.empty())
-			DrawText(W / 2 + 560 - TextWidth(sys.c_str(), 2) - 40, (H - (120 + I_COUNT * 46 + 30)) / 2 + 40, sys.c_str(), 2, kDim);
+			DrawText(W / 2 + 560 - TextWidth(sys.c_str(), 2) - 40, (H - (120 + int(rows.size()) * 46 + 30)) / 2 + 40, sys.c_str(),
+				2, kDim);
 		if (!toast.empty() && Now() < toast_until)
 		{
 			const char* tt = T(toast.c_str());
@@ -1120,15 +1186,16 @@ PauseAction PauseMenu()
 			sel = Step(sel, -1, rows);
 		if (n.down)
 			sel = Step(sel, 1, rows);
+		sel_id = ids[size_t(sel)];
 		if (n.back || n.options || n.menu)
 			return PauseAction::Resume;
 
-		if (sel == I_SLOT && (n.left || n.right || n.ok))
+		if (sel_id == I_SLOT && (n.left || n.right || n.ok))
 		{
 			cfg.state_slot = n.left ? (cfg.state_slot + 8) % 10 + 1 : cfg.state_slot % 10 + 1;
 			cfg.Save();
 		}
-		else if (sel == I_OWN && (n.left || n.right || n.ok))
+		else if (sel_id == I_OWN && (n.left || n.right || n.ok))
 		{
 			const bool own = !GameHasOwnSettings();
 			if (SetGameOwnSettings(own))
@@ -1140,9 +1207,22 @@ PauseAction PauseMenu()
 				toast = "Could not save this game's settings.";
 			toast_until = Now() + 2.5;
 		}
+		else if (sel_id == I_HARDCORE && (n.left || n.right || n.ok))
+		{
+			// 2.4.0: on resets the game (RetroAchievements' rule: hardcore can't start in the middle of a game); off is
+			// allowed at any time. Refused during netplay, or with the region forced to Europe (PAL) (SetHardcore says why).
+			const bool on = !ra::HardcoreSetting();
+			const bool resets = on && ra::GameHasSet();
+			std::string refused;
+			if (!ra::SetHardcore(on, &refused))
+				toast = refused;
+			else
+				toast = on ? (resets ? "Hardcore mode on: the game was reset." : "Hardcore mode on.") : "Hardcore mode off.";
+			toast_until = Now() + 3.0;
+		}
 		else if (n.ok)
 		{
-			switch (sel)
+			switch (sel_id)
 			{
 				case I_RESUME: return PauseAction::Resume;
 				case I_SAVE:
@@ -1151,27 +1231,17 @@ PauseAction PauseMenu()
 					cfg.Save();
 					break;
 				case I_LOAD:
-					if (net_guest)
-					{
-						toast = "Netplay: only the host can load a state";
-						toast_until = Now() + 2.5;
-						break;
-					}
-					if (emu::LoadState(cfg.state_slot))
-						return PauseAction::Resume;
-					toast = emu::StateExists(cfg.state_slot) ? "This state can't be loaded." : "This slot is empty.";
-					toast_until = Now() + 2.0;
-					break;
 				case I_UNDO:
-					if (net_guest)
+					if (net_guest || hardcore)
 					{
-						toast = "Netplay: only the host can load a state";
+						toast = net_guest ? "Netplay: only the host can load a state" : "Hardcore mode: loading states is off";
 						toast_until = Now() + 2.5;
 						break;
 					}
-					if (emu::LoadPreviousState(cfg.state_slot))
+					if (sel_id == I_LOAD ? emu::LoadState(cfg.state_slot) : emu::LoadPreviousState(cfg.state_slot))
 						return PauseAction::Resume;
-					toast = "This slot has no previous state.";
+					toast = sel_id == I_UNDO ? "This slot has no previous state." :
+						emu::StateExists(cfg.state_slot) ? "This state can't be loaded." : "This slot is empty.";
 					toast_until = Now() + 2.0;
 					break;
 				case I_SETTINGS:
@@ -1179,13 +1249,17 @@ PauseAction PauseMenu()
 					nav = NavReader();
 					break;
 				case I_CHEATS:
-					if (emu::NetplayActive())
+					if (emu::NetplayActive() || ra::HardcoreActive())
 					{
-						toast = "Netplay: cheats are off";
+						toast = emu::NetplayActive() ? "Netplay: cheats are off" : "Hardcore mode: cheats are off";
 						toast_until = Now() + 2.5;
 						break;
 					}
 					CheatMenu();
+					nav = NavReader();
+					break;
+				case I_ACHIEVEMENTS:
+					AchievementsMenu();
 					nav = NavReader();
 					break;
 				case I_NETPLAY:

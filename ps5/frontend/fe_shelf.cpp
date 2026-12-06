@@ -9,6 +9,7 @@
 #include "fe_i18n.h"
 #include "fe_menu.h"
 #include "fe_prefetch.h"
+#include "fe_ra.h"
 #include "fe_settings.h"
 #include "fe_tabs.h"
 #include "fe_text.h"
@@ -1148,10 +1149,13 @@ std::string Shelf()
 			dirty = true;
 		}
 
+		if (ra::OverlayBusy())
+			dirty = true; // 2.4.0: a RetroAchievements notification to show (or to clear) over the shelf
 		if (!dirty)
 		{
 			// nothing moved: flip a 1-pixel change so the loop still runs at the display's pace
 			ps5video::Present(0, 0, 1, 1, true);
+			ra::Pump(); // 2.4.0: the RetroAchievements login's answer, on the shelf too
 			continue;
 		}
 		dirty = false;
@@ -1366,7 +1370,11 @@ std::string Shelf()
 		DrawText((W - TextWidth(hint_fit.c_str(), hint_scale)) / 2, H - (hint_scale == 3 ? 60 : 54), hint_fit.c_str(), hint_scale,
 			Rgb(205, 200, 228));
 
+		// 2.4.0: notifications raised here (an unlock sent once the network came back) are shown over the shelf, above its
+		// button hints
+		ra::DrawOverlay({0, 0, W, H - 90});
 		ps5video::Present(0, 0, 0, 0, true);
+		ra::Pump();
 	}
 }
 } // namespace fe
