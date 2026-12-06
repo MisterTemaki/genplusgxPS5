@@ -102,6 +102,7 @@ struct Session
 	FileStamp file, seen;
 	double next_frame_look = 0, next_menu_look = 0;
 	bool warned_limit = false;
+	bool suspended = false; // 2.3.0: a netplay session: none applied, the file not looked at (Suspend)
 };
 Session s;
 
@@ -200,6 +201,8 @@ std::string FindFile()
 void Apply()
 {
 	retro_cheat_reset();
+	if (s.suspended)
+		return; // 2.3.0: netplay: the game's own bytes (a cheat on one console only would set it apart)
 	int codes = 0, cheats = 0;
 	bool over = false;
 	for (size_t i = 0; i < s.list.size(); i++)
@@ -377,7 +380,7 @@ void GameClosing()
 
 void Frame()
 {
-	if (!s.loaded)
+	if (!s.loaded || s.suspended)
 		return;
 	// A cheat added to the file while the game runs is picked up within a few seconds: one stat a second, no search.
 	const double t = Now();
@@ -390,6 +393,20 @@ void Frame()
 		snprintf(buf, sizeof(buf), T("Cheats updated: %d"), Count());
 		emu::Osd(buf);
 	}
+}
+
+void Suspend(bool suspended)
+{
+	if (!s.loaded || s.suspended == suspended)
+		return;
+	s.suspended = suspended;
+	Apply(); // suspended: the core's reset only (the ROM gets its bytes back); else the cheats that are on again
+	OrbisLog("[cheats] %s", suspended ? "taken out for netplay" : "back after netplay");
+}
+
+bool Suspended()
+{
+	return s.loaded && s.suspended;
 }
 
 int Count()

@@ -35,6 +35,11 @@ void GameClosing();
 // Once a frame: once a second, a changed file replaces the cheats (and says so on the screen).
 void Frame();
 
+// 2.3.0: a netplay session takes the cheats out of the game (none applied, the file not looked at) and puts back the
+// ones that are on when it ends.
+void Suspend(bool suspended);
+bool Suspended();
+
 int Count(); // the usable cheats
 std::string Name(int index);
 bool Enabled(int index);

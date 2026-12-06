@@ -76,10 +76,15 @@ Genesis Plus GX PS5 only uses `/data/genplus/`, `/data/homebrew/PPSA99921/` and 
 
 ## Versions
 
-Every release carries its version in the file name: `GenesisPlusGXPS5-v2.2.3.elf` and `genplus-ps5-v2.2.3-src.zip`
+Every release carries its version in the file name: `GenesisPlusGXPS5-v2.3.0.elf` and `genplus-ps5-v2.3.0-src.zip`
 (`make dist`). One ELF does both: the GPU draws the picture, or the CPU with Settings, SYSTEM, Renderer (from 2.1.1
 on, releases no longer carry a separate CPU-only ELF; `make ps5` without PS5_VULKAN still builds one). When updating, replace the old ELF with the new one in your autoload or Payload Manager. In this
 README, "`GenesisPlusGXPS5.elf`" always means the current release's ELF.
+
+**2.3.0:** **Netplay**: up to four players on up to four PS5 consoles, as Snes9x PS5 2.12 has it (its rollback
+engine, the same author's, MIT): one console hosts, the others join it by IP address and port, and rollback keeps the
+game from waiting on the network. It is on the pause menu's new **Netplay** row. It works only between Genesis Plus GX
+PS5 consoles: see [Netplay](#netplay).
 
 **2.2.3:** **the cover of a game that hasheous.org has only as WebP comes from the game's next address.** The cover of
 "Game no Kanzume Otokuyou (Japan) (Sega Channel)" was downloaded at every start and never saved (`helper.log`: "-3 ...
@@ -617,7 +622,7 @@ unless the settings choose one.
 
 | Combination | Does |
 |---|---|
-| L3 + R3 | pause menu: save / load state, load the previous state, slot, settings, settings for this game, cheat manager, reset, power cycle, back to the list, quit |
+| L3 + R3 | pause menu: save / load state, load the previous state, slot, settings, settings for this game, cheat manager, [Netplay](#netplay), reset, power cycle, back to the list, quit |
 | L2 + Up / Down | save / load the state in the current slot |
 | L2 + Left / Right | change slot (1-10) |
 | hold R2 | fast forward (speed in the settings) |
@@ -625,6 +630,37 @@ unless the settings choose one.
 
 Two players: player 2 is the second signed-in user's controller. With a 4-player adapter (Settings, CONTROLS),
 up to four: players 2 to 4 are the other signed-in users. The light bar shows the player.
+
+## Netplay
+
+Up to four players on up to four PS5 consoles, each running Genesis Plus GX PS5 and the same game, as RetroArch's netplay
+does it (it is not compatible with RetroArch: only Genesis Plus GX PS5 consoles play together). The engine is Snes9x PS5
+2.12's.
+
+- **Hosting:** load the game, open the pause menu (L3 + R3), **Netplay**, **Host a game**, then Resume: the game goes on
+  while the others join. The screen shows this console's address and the TCP port (55435 by default) to give the
+  others; the router must let them reach it (the same network, or a port forwarded on the host's router).
+- **Joining:** load the same game, pause menu, Netplay, **Host's address** (typed on the on-screen keyboard), **Join a
+  game**, then Resume. The host's game comes over: every console plays it from there.
+- **Players on this console** (1-4) brings that many controllers (the signed-in users' pads). Players are numbered in the
+  order they joined, the host's first. Players 3 and 4 need the host's 4-player adapter (Settings, CONTROLS, Multitap:
+  4 Way Play or Team Player, as the game supports).
+- Each console runs the game itself and sends only its pads. A pad that hasn't arrived yet is guessed; when the guess
+  was wrong, the frames since are run again, unseen and unheard (rollback). The consoles compare the game's state about
+  once a second, and the host sends it again if two ever disagree.
+- **Pausing** on one console (its pause menu) makes every console wait until it is back.
+
+During a session:
+- **Off:** fast forward, rewind and cheats (the cheats that were on come back when it ends). Power cycle is off.
+- **Only the host** loads states and resets the game; every console then goes on from it.
+- **The host's settings apply:** the pad type (3 or 6 buttons) and the 4-player adapter. Settings that change how the
+  game runs and can't change in the middle of it must be the same on every console, or the host refuses the console
+  and says which: the region, the add-on, the FM chip, the sprite limit, and for a Sega CD game the BIOS and the RAM
+  cartridge.
+- **Battery saves:** every console plays with the host's battery RAM (it comes with the game's state); a console that
+  joined writes no battery save during the session, and gets its own game and battery RAM back when it ends.
+- A game whose state doesn't come back exactly can't be played over the network (the app checks before a session
+  starts).
 
 ## Cheats
 
@@ -1095,6 +1131,7 @@ take from them:
   Master System multitap.
 - No 32X: Genesis Plus GX doesn't emulate it (it would take another emulator, such as PicoDrive).
 - No MegaSD/MSU-MD menus in the frontend yet.
+- Netplay works only between Genesis Plus GX PS5 consoles, not with RetroArch (see [Netplay](#netplay)).
 - No HDR (see [HDR: not done, and why](#hdr-not-done-and-why)); the CPU build has no 4K and no multi-pass shaders.
 - Sega CD, MD+ and MSU-MD games are not read from inside a `.zip` or `.7z`; no `.rar`, `.gz` or other archives.
 

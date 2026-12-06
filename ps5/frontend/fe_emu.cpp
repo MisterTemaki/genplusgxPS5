@@ -18,6 +18,8 @@
 #include "ProsperoNotify.h"
 #include "fe_games.h"
 #include "fe_i18n.h"
+#include "fe_netid.h"
+#include "fe_netplay.h"
 #include "fe_settings.h"
 #include "fe_text.h"
 
@@ -32,6 +34,9 @@
 #include "libretro.h"
 #include "netfs.h"
 
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -140,6 +145,8 @@ const ConsoleButton kConsoleButtons[kConsoleButtonCount] = {
 	{"Mode", "btn_mode", RETRO_DEVICE_ID_JOYPAD_SELECT, 7},
 };
 void Osd(const std::string& text);
+void OsdShown(const std::string& text); // 2.3.0: a message already in the interface's language
+void ApplyControllers();
 } // namespace emu
 
 namespace
@@ -317,6 +324,27 @@ struct State
 };
 State g;
 
+// ---- 2.3.0: netplay (fe_netplay.h) ---------------------------------------------------------------------------------
+struct NetState
+{
+	bool armed = false;  // a session: hosting or joined
+	bool host = false;
+	bool replay = false; // a frame being run again: no picture, no sound (Video, the mute flag)
+	netplay::Pads pads = {}; // the frame's pads, every player's (InputState)
+	int local = 1;       // this console's players
+	// a console that joined: its game as it was before the session (its battery RAM included), put back after
+	std::vector<uint8_t> offline;
+	bool restore_failed = false; // ... and that failed: no battery save is written until the game is opened again
+	int pad_type = -1, multitap = -1; // the host's pad type and adapter, for the session (ApplyControllers)
+	std::string error, error_arg;     // why the last session stopped or couldn't start (English, as fe_netplay.h says)
+	uint32_t event = 0;               // the session's last event shown
+	netplay::Phase phase = netplay::Phase::Off;
+	double wait_since = 0;  // nothing has run since (the last picture is shown again)
+	bool wait_logged = false;
+	uint64_t waits = 0;     // frames shown again (a pad late, someone paused, the state on its way)
+};
+NetState g_net;
+
 // ---- libretro callbacks -------------------------------------------------------------------------------------
 void CoreLog(enum retro_log_level level, const char* fmt, ...)
 {
@@ -443,6 +471,8 @@ inline uint32_t Expand555(uint16_t c)
 
 void Video(const void* data, unsigned w, unsigned h, size_t pitch)
 {
+	if (g_net.replay)
+		return; // 2.3.0: a frame netplay runs again: not shown (the last one shown stays)
 	if (!data || w == 0 || h == 0)
 		return; // a duplicated frame: keep the last one
 	g.fw = int(w);
@@ -489,6 +519,8 @@ size_t AudioBatch(const int16_t* data, size_t frames)
 
 void InputPoll()
 {
+	if (g_net.armed)
+		return; // 2.3.0: netplay gives every player's pad for the frame (InputState): nothing read here
 	ps5input::Poll();
 	for (int p = 0; p < ps5input::kMaxPads; p++)
 		g.pads[p] = ps5input::Snapshot(p);
@@ -531,6 +563,14 @@ int16_t InputState(unsigned port, unsigned device, unsigned index, unsigned id)
 {
 	if (port >= unsigned(ps5input::kMaxPads) || (device & RETRO_DEVICE_MASK) != RETRO_DEVICE_JOYPAD || index != 0)
 		return 0;
+	if (g_net.armed)
+	{
+		// 2.3.0: netplay: player port+1's buttons for this frame, the same on every console
+		const uint16_t bits = port < unsigned(netplay::kMaxPlayers) ? g_net.pads[port] : 0;
+		if (id == RETRO_DEVICE_ID_JOYPAD_MASK)
+			return int16_t(bits);
+		return id < 16 ? int16_t((bits >> id) & 1) : 0;
+	}
 	// L2 is the hot-key modifier for player 1: the D-pad stays with the hot keys while it is held.
 	// While the buttons that closed a menu (Cross, Circle) or opened it (L3 + R3) are still held, player 1's pad
 	// is not passed on: Resume with Cross must not press B in the game.
@@ -829,8 +869,17 @@ bool BackupOnce(const std::string& path, bool* done)
 }
 
 // Writes the battery save when it changed (or when `force`).
+// 2.3.0: a console that joined a netplay session plays the host's battery RAM: its own save is left alone (and after a
+// session whose end couldn't put its game back, until the game is opened again)
+bool BatteryLeftAlone()
+{
+	return (g_net.armed && !g_net.host) || g_net.restore_failed;
+}
+
 void SaveSram(bool force)
 {
+	if (BatteryLeftAlone())
+		return;
 	uint8_t* mem = static_cast<uint8_t*>(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM));
 	const size_t size = g.sram_size;
 	if (!mem || !size)
@@ -858,6 +907,8 @@ void SaveSram(bool force)
 // The Sega CD's backup RAM and RAM cartridge, every 3 s when they changed (the core writes them only on unload).
 void SaveBram()
 {
+	if (BatteryLeftAlone())
+		return;
 	const int r = fe_bram_flush();
 	if (r)
 		OrbisLog("[emu] Sega CD backup RAM -> %s%s%s%s", (r & 1) ? "internal " : "", (r & 2) ? "cartridge " : "",
@@ -974,6 +1025,128 @@ void RewindClear()
 	g.rewind_bytes = 0;
 	g.rewind_tick = 0;
 }
+
+// ---- 2.3.0: netplay's hooks into Genesis Plus GX --------------------------------------------------------------------
+// A state for netplay: the core's (retro_serialize: its buffer zeroed first, as the core writes only what it has, and
+// the rest would differ from console to console), then the battery RAM it leaves out (fe_netid.h), so every console
+// plays with the host's.
+bool NetSave(netplay::State& out)
+{
+	const size_t core = retro_serialize_size(), battery = fe_netid_battery_size();
+	if (!core || core + battery > netplay::kMaxState)
+		return false;
+	out.assign(core + battery, 0);
+	if (!retro_serialize(out.data(), core))
+		return false;
+	fe_netid_battery_save(out.data() + core);
+	return true;
+}
+
+// Genesis Plus GX loads every state the same way (rollback or not).
+bool NetLoad(const netplay::State& in, bool /*rollback*/)
+{
+	const size_t core = retro_serialize_size(), battery = fe_netid_battery_size();
+	if (!core || in.size() != core + battery)
+		return false;
+	if (!retro_unserialize(in.data(), core))
+		return false;
+	fe_netid_battery_load(in.data() + core);
+	return true;
+}
+
+void NetRun(const netplay::Pads& pads, bool visible)
+{
+	g_net.pads = pads;
+	struct Replay
+	{
+		explicit Replay(bool on)
+		{
+			g_net.replay = on;
+			g.mute = on;
+		}
+		~Replay() // a throw from the core doesn't leave the picture and sound off
+		{
+			g_net.replay = false;
+			g.mute = false;
+		}
+	} replay(!visible);
+	retro_run();
+	if (visible)
+	{
+		g_perf.emu_frames += 1.0;
+		g.frames++;
+		g.fps_frames++;
+	}
+}
+
+// The host's settings that change how the game runs and that apply on every console for the session: the pad type and
+// the 4-player adapter ("pad=<n> tap=<n>", fe::Settings' values).
+std::string NetSettings()
+{
+	const fe::Settings& c = fe::Config();
+	return "pad=" + std::to_string(c.pad_type) + " tap=" + std::to_string(c.multitap);
+}
+
+bool NetSetup(const netplay::Setup& setup)
+{
+	auto value = [&](const char* key, int fallback) {
+		const size_t at = setup.settings.find(key);
+		return at == std::string::npos ? fallback : atoi(setup.settings.c_str() + at + strlen(key));
+	};
+	g_net.pad_type = std::max(0, value("pad=", 0)) % emu::kPadTypeCount;
+	g_net.multitap = std::max(0, value("tap=", 0)) % emu::kMultitapCount;
+	g.pads_applied = -1;
+	emu::ApplyControllers();
+	return true;
+}
+
+// A checksum of a netplay state (the whole of it: the core's part, zeroed past what the core wrote, and the battery RAM).
+uint32_t StateHash(const netplay::State& s)
+{
+	return uint32_t(crc32(crc32(0L, Z_NULL, 0), s.data(), uInt(s.size())));
+}
+
+netplay::Session& Net()
+{
+	static netplay::Session session([] {
+		netplay::Hooks h;
+		h.save = NetSave;
+		h.load = NetLoad;
+		h.run = NetRun;
+		h.setup = NetSetup;
+		h.hash = StateHash;
+		h.log = [](const char* line) { OrbisLog("%s", line); };
+		return h;
+	}());
+	return session;
+}
+
+// What every console in a session must share (fe_netplay.h): the build, the game (fe_netid.h: its bytes, or the Sega CD
+// BIOS and disc), its region, and the settings that change how the game runs which can't change during it (the FM chip,
+// the sprite limit, the add-on: applied when the game starts). The pad type and adapter are the host's (NetSettings).
+std::string NetIdentity()
+{
+	std::string id;
+	auto add = [&](const char* key, const std::string& value) {
+		id += key;
+		id += '=';
+		id += value;
+		id += '\n';
+	};
+	add("app", GENPLUS_PS5_VERSION);
+	add("build", std::string(GENPLUS_CORE_VERSION) + " / " + __VERSION__);
+	char game[2048];
+	fe_netid_game(game, sizeof(game));
+	id += game;
+	auto opt = [&](const char* key, const char* name) {
+		const auto it = g.opts.find(key);
+		add(name, it == g.opts.end() ? "" : it->second);
+	};
+	opt("genesis_plus_gx_add_on", "add_on");
+	opt("genesis_plus_gx_ym2612", "fm_chip");
+	opt("genesis_plus_gx_no_sprite_limit", "sprite_limit");
+	return id;
+}
 } // namespace
 
 namespace emu
@@ -1016,8 +1189,11 @@ void ApplyControllers()
 {
 	const fe::Settings& s = fe::Config();
 	const bool md = g.system == fe::System::Md || g.system == fe::System::SegaCd;
-	const int pad = md ? s.pad_type % kPadTypeCount : 0;
-	const int tap = md ? s.multitap % kMultitapCount : 0;
+	// 2.3.0: during a netplay session, the host's (NetSetup)
+	const int pad_type = g_net.armed && g_net.pad_type >= 0 ? g_net.pad_type : s.pad_type;
+	const int multitap = g_net.armed && g_net.multitap >= 0 ? g_net.multitap : s.multitap;
+	const int pad = md ? pad_type % kPadTypeCount : 0;
+	const int tap = md ? multitap % kMultitapCount : 0;
 	const int key = pad * 10 + tap;
 	if (key == g.pads_applied)
 		return;
@@ -1213,6 +1389,7 @@ bool LoadGame(const std::string& path, std::string* error)
 	g.av_w = int(av.geometry.base_width);
 	g.av_h = int(av.geometry.base_height);
 	g.loaded = true;
+	g_net.restore_failed = false; // 2.3.0: a game opened again: its battery save is its own
 	g.wait_release = true;
 	g.prev_p1 = 0;
 	g.turbo = g.rewinding = false;
@@ -1264,6 +1441,7 @@ void CloseGame()
 	if (!g.loaded)
 		return;
 	GENPLUS_STAGE(Emu, "close game");
+	NetplayStop(); // 2.3.0: a console that joined gets its own game back before its battery save is written
 	PerfStop();
 	SaveSram(false);
 	SaveBram();
@@ -1303,6 +1481,8 @@ void Resume()
 {
 	ApplySettings();
 	g.wait_release = true;
+	if (g_net.armed)
+		Net().Pause(false); // 2.3.0: this console's pause is over (the game waits until nobody is paused)
 	ps5video::InvalidateFrame();
 	g.new_frame = true;
 }
@@ -1310,6 +1490,12 @@ void Resume()
 void Osd(const std::string& text)
 {
 	g.osd = T(text.c_str());
+	g.osd_until = Now() + 2.5;
+}
+
+void OsdShown(const std::string& text)
+{
+	g.osd = text;
 	g.osd_until = Now() + 2.5;
 }
 
@@ -1461,6 +1647,12 @@ bool WriteState(const std::string& path, std::vector<uint8_t> data)
 
 bool LoadStateFile(const std::string& path, const char* what, int slot)
 {
+	if (g_net.armed && !g_net.host)
+	{
+		OrbisLog("[emu] load state %d: refused, netplay (only the host loads states)", slot);
+		Osd("Netplay: only the host can load a state");
+		return false;
+	}
 	std::vector<uint8_t> data;
 	if (!ReadFile(path, data) || data.empty())
 	{
@@ -1491,6 +1683,8 @@ bool LoadStateFile(const std::string& path, const char* what, int slot)
 		Osd("Could not load the state");
 	if (ok)
 		RewindClear();
+	if (ok && g_net.armed)
+		Net().Resync(); // 2.3.0: the session goes on from it, on every console
 	return ok;
 }
 
@@ -1533,15 +1727,28 @@ void Reset()
 {
 	if (!g.loaded)
 		return;
+	// 2.3.0: during netplay only the host resets the game (and every console gets it)
+	if (g_net.armed && !g_net.host)
+	{
+		Osd("Netplay: only the host can reset the game");
+		return;
+	}
 	retro_reset();
 	RewindClear();
 	OrbisLog("[emu] reset");
+	if (g_net.armed)
+		Net().Resync();
 }
 
 void PowerCycle()
 {
 	if (!g.loaded)
 		return;
+	if (g_net.armed) // 2.3.0: the game loaded again would end the session: Reset instead (the host's)
+	{
+		Osd("Netplay: power cycle is off (the host can reset the game)");
+		return;
+	}
 	const std::string path = g.path;
 	CloseGame();
 	std::string error;
@@ -1556,6 +1763,288 @@ void RedrawLastFrame()
 {
 	ps5video::InvalidateFrame(); // what is around the picture is drawn again too (black, or the border)
 	DrawLast();
+}
+
+// ---- 2.3.0: netplay ----------------------------------------------------------------------------------------------
+namespace
+{
+// The session's failure or last event, said once (after Advance, and from the menus).
+void NetCheck()
+{
+	if (!g_net.armed)
+		return;
+	const netplay::Status& st = Net().GetStatus();
+	if (st.phase != g_net.phase)
+	{
+		g_net.phase = st.phase;
+		if (st.phase == netplay::Phase::Playing)
+			OrbisLog("[netplay] playing: player(s) %d to %d here, epoch %u", st.first_local + 1,
+				st.first_local + st.local_count, unsigned(st.epoch));
+	}
+	if (st.event != g_net.event)
+	{
+		g_net.event = st.event;
+		OsdShown(Fmt(T(st.notice.c_str()), st.notice_arg));
+	}
+	if (st.phase == netplay::Phase::Failed)
+	{
+		g_net.error = st.error;
+		g_net.error_arg = st.error_arg;
+		NetplayStop();
+		OsdShown(NetplayError());
+	}
+}
+
+// Nothing ran (a pad is late, someone paused, the state is on its way): the last picture again at the display's pace,
+// and after a moment what is being waited for.
+FrameResult NetWait()
+{
+	g_net.waits++;
+	const double now = Now();
+	if (!g_net.wait_since)
+		g_net.wait_since = now;
+	ps5video::Rect r = DrawLast();
+	ShowOverlays(&r);
+	if (g_net.armed && now - g_net.wait_since > 0.5)
+	{
+		const netplay::Status& st = Net().GetStatus();
+		const char* why = st.paused_any ? "Netplay: paused on another console" :
+			st.phase == netplay::Phase::Synchronizing ? "Netplay: sending the game to every console..." :
+			st.phase == netplay::Phase::Connecting || st.phase == netplay::Phase::Handshake ? "Netplay: connecting..." :
+			"Netplay: waiting for the other consoles...";
+		if (!g_net.wait_logged)
+		{
+			g_net.wait_logged = true;
+			OrbisLog("[netplay] waiting at frame %u: %s", unsigned(st.frame), why);
+		}
+		const char* text = T(why);
+		const int w = fe::TextWidth(text, 3);
+		ps5video::FillRect((ps5video::kWidth - w) / 2 - 30, ps5video::kHeight - 120, w + 60, 70, ps5video::Rgb(26, 24, 48));
+		fe::DrawText((ps5video::kWidth - w) / 2, ps5video::kHeight - 100, text, 3, ps5video::Rgb(235, 235, 245));
+		r = ps5video::Rect{0, 0, ps5video::kWidth, ps5video::kHeight};
+	}
+	ps5video::Present(r.x, r.y, r.w, r.h, true);
+	return FrameResult::Continue;
+}
+
+bool NetStart(bool host, const std::string& address, uint16_t port, int players)
+{
+	g_net.error.clear();
+	g_net.error_arg.clear();
+	const std::string refused = NetplayRefusal();
+	if (!refused.empty())
+	{
+		g_net.error = refused;
+		return false;
+	}
+	if (g_net.armed)
+	{
+		g_net.error = "Disconnect first.";
+		return false;
+	}
+	players = std::max(1, std::min(netplay::kMaxPlayers, players));
+	fe::cheats::Suspend(true); // the game's own bytes back (a cheat on one console only would set them apart)
+	auto undo = [] {
+		fe::cheats::Suspend(false);
+		std::vector<uint8_t>().swap(g_net.offline);
+	};
+	try
+	{
+		// a game whose state doesn't come back exactly can't be kept the same on two consoles
+		netplay::State a, b;
+		const bool same = NetSave(a) && NetLoad(a, false) && NetSave(b) && StateHash(a) == StateHash(b);
+		if (!same)
+		{
+			if (!a.empty())
+				NetLoad(a, false);
+			g_net.error = a.empty() ? "This game's state is unavailable or too large for netplay." :
+				"This game does not restore its state exactly: it can't be played over the network.";
+			undo();
+			return false;
+		}
+		if (!host)
+			g_net.offline.swap(a); // put back after the session
+	}
+	catch (const std::bad_alloc&)
+	{
+		g_net.error = "Not enough memory for netplay.";
+		undo();
+		return false;
+	}
+	const std::string identity = NetIdentity();
+	const bool ok = host ? Net().Host(port, identity, players, NetSettings()) : Net().Join(address, port, identity, players);
+	if (!ok)
+	{
+		g_net.error = Net().GetStatus().error;
+		g_net.error_arg = Net().GetStatus().error_arg;
+		Net().Stop();
+		if (!host && !g_net.offline.empty())
+			NetLoad(g_net.offline, false);
+		undo();
+		return false;
+	}
+	g_net.armed = true;
+	g_net.host = host;
+	g_net.local = players;
+	g_net.pads = {};
+	g_net.pad_type = g_net.multitap = -1; // the host's come with its setup (NetSetup)
+	g_net.event = Net().GetStatus().event;
+	g_net.phase = Net().GetStatus().phase;
+	g_net.wait_since = 0;
+	g_net.wait_logged = false;
+	g_net.waits = 0;
+	g.turbo = g.rewinding = false;
+	RewindClear(); // nothing to go back to from a session
+	Net().Pause(true); // the menu that started it is open
+	std::string shown = identity;
+	std::replace(shown.begin(), shown.end(), '\n', ' ');
+	OrbisLog("[netplay] %s, %d player(s) here; identity: %s", host ? "hosting" : "joining", players, shown.c_str());
+	return true;
+}
+} // namespace
+
+bool NetplayHost(uint16_t port, int players)
+{
+	return NetStart(true, "", port, players);
+}
+
+bool NetplayJoin(const std::string& address, uint16_t port, int players)
+{
+	return NetStart(false, address, port, players);
+}
+
+void NetplayStop()
+{
+	if (!g_net.armed)
+	{
+		Net().Stop();
+		return;
+	}
+	{
+		// the session's counts (a session that failed writes no "disconnected" line of its own)
+		const netplay::Status& st = Net().GetStatus();
+		const unsigned long long rollbacks = st.rollbacks, replayed = st.replayed, resyncs = st.resyncs;
+		Net().Stop();
+		OrbisLog("[netplay] the session: %llu rollback(s), %llu frame(s) replayed, %llu resync(s), %llu frame(s) shown again "
+				 "while waiting", rollbacks, replayed, resyncs, (unsigned long long)g_net.waits);
+	}
+	g_net.armed = false;
+	g_net.phase = netplay::Phase::Off;
+	if (!g_net.host && !g_net.offline.empty())
+	{
+		// a console that joined: its own game as it was before the session (and its battery RAM, untouched)
+		bool ok = false;
+		try
+		{
+			ok = NetLoad(g_net.offline, false);
+		}
+		catch (const std::bad_alloc&)
+		{
+		}
+		if (ok)
+			OrbisLog("[netplay] this console's game is back as it was before the session");
+		else
+		{
+			g_net.restore_failed = true;
+			g_net.error = "Your game could not be put back after netplay: close it and open it again.";
+			OrbisLog("[netplay] this console's game could not be put back: no battery save until it is opened again");
+		}
+	}
+	std::vector<uint8_t>().swap(g_net.offline);
+	g_net.pad_type = g_net.multitap = -1;
+	g.pads_applied = -1;
+	if (g.loaded)
+		ApplyControllers(); // this console's own pad type and adapter again
+	fe::cheats::Suspend(false);
+	g.wait_release = true;
+	g_net.wait_since = 0;
+	g_net.wait_logged = false;
+	ps5video::InvalidateFrame();
+}
+
+bool NetplayActive()
+{
+	return g_net.armed;
+}
+
+bool NetplayIsHost()
+{
+	return g_net.armed && g_net.host;
+}
+
+const netplay::Status& NetplayStatus()
+{
+	return Net().GetStatus();
+}
+
+std::string NetplayError()
+{
+	if (g_net.error.empty())
+		return "";
+	// a setting the host refused by its identity key: named as the player knows it
+	static const struct
+	{
+		const char* key;
+		const char* label;
+	} kLabels[] = {
+		{"region", "the region (Settings, Region; or the game's own)"},
+		{"add_on", "the add-on (Settings, Add-on)"},
+		{"fm_chip", "the FM sound chip (Settings, FM chip)"},
+		{"sprite_limit", "the sprite limit (Settings, No sprite limit)"},
+		{"bios", "the Sega CD BIOS (bios/bios_CD_U.bin, _E or _J)"},
+		{"ramcart", "the Sega CD RAM cartridge"},
+		{"battery", "the game's battery RAM"},
+	};
+	const char* arg = g_net.error_arg.c_str();
+	for (const auto& l : kLabels)
+		if (g_net.error_arg == l.key)
+			arg = l.label;
+	char text[512];
+	snprintf(text, sizeof(text), T(g_net.error.c_str()), T(arg));
+	return text;
+}
+
+void NetplayPoll()
+{
+	if (!g_net.armed)
+		return;
+	Net().Poll();
+	NetCheck();
+}
+
+std::string NetplayRefusal()
+{
+	if (!g.loaded)
+		return "Load a game first.";
+	if (g_net.armed)
+		return "";
+	if (g_net.restore_failed)
+		return "Your game could not be put back after netplay: close it and open it again.";
+	return "";
+}
+
+std::string NetplayLocalAddress()
+{
+	// the address this console goes out on (no packet is sent: a UDP socket's connect only picks the route)
+	const int fd = socket(AF_INET, SOCK_DGRAM, 0);
+	if (fd < 0)
+		return "";
+	sockaddr_in to = {};
+	to.sin_family = AF_INET;
+	to.sin_port = htons(53);
+	inet_pton(AF_INET, "192.0.2.1", &to.sin_addr); // TEST-NET-1: never answered, only routed
+	std::string out;
+	if (connect(fd, reinterpret_cast<sockaddr*>(&to), sizeof(to)) == 0)
+	{
+		sockaddr_in me = {};
+		socklen_t size = sizeof(me);
+		char ip[INET_ADDRSTRLEN] = "";
+		if (getsockname(fd, reinterpret_cast<sockaddr*>(&me), &size) == 0 && me.sin_addr.s_addr != htonl(INADDR_ANY) &&
+			inet_ntop(AF_INET, &me.sin_addr, ip, sizeof(ip)))
+			out = ip;
+	}
+	close(fd);
+	return out;
 }
 
 FrameResult RunFrame()
@@ -1576,7 +2065,11 @@ FrameResult RunFrame()
 	g.prev_p1 = raw;
 	const uint32_t menu_combo = SCE_PAD_BUTTON_L3 | SCE_PAD_BUTTON_R3;
 	if ((raw & menu_combo) == menu_combo && (pressed & menu_combo))
+	{
+		if (g_net.armed)
+			Net().Pause(true); // 2.3.0: every console waits while this one is in its pause menu
 		return FrameResult::OpenMenu;
+	}
 
 	const bool l2 = (raw & SCE_PAD_BUTTON_L2) != 0;
 	const bool r2 = (raw & SCE_PAD_BUTTON_R2) != 0;
@@ -1594,14 +2087,14 @@ FrameResult RunFrame()
 			cfg.Save();
 		}
 	}
-	const bool want_rewind = cfg.rewind && l2 && r2;
+	const bool want_rewind = cfg.rewind && l2 && r2 && !g_net.armed; // 2.3.0: not during netplay
 	if (want_rewind != g.rewinding)
 	{
 		g.rewinding = want_rewind;
 		OrbisLog("[emu] rewind %s (%zu snapshots, %zu MB)", want_rewind ? "on" : "off", g.rewind.size(),
 			g.rewind_bytes >> 20);
 	}
-	const bool want_turbo = r2 && !l2;
+	const bool want_turbo = r2 && !l2 && !g_net.armed; // 2.3.0: every console runs at the same pace
 	if (want_turbo != g.turbo)
 	{
 		g.turbo = want_turbo;
@@ -1611,7 +2104,33 @@ FrameResult RunFrame()
 	// -- emulate
 	GENPLUS_STAGE(Emu, "retro_run");
 	double core_ms = 0, present_ms = 0;
-	if (g.rewinding)
+	if (g_net.armed)
+	{
+		// 2.3.0: netplay: this console's players' pads to the session, which runs the frame (and maybe frames again)
+		netplay::Pad local[netplay::kMaxPlayers] = {};
+		for (int p = 0; p < g_net.local && p < ps5input::kMaxPads; p++)
+			if (!(p == 0 && g.wait_release))
+				local[p] = RetroPadBits(ps5input::Pad(p), p == 0 && l2);
+		const double t0 = Now();
+		const netplay::Result r = Net().Advance(local);
+		core_ms = (Now() - t0) * 1000.0;
+		NetCheck();
+		if (r != netplay::Result::Ran)
+			return NetWait();
+		g_net.wait_since = 0;
+		g_net.wait_logged = false;
+		if (g.frames == 240 || g.frames % 3600 == 0)
+		{
+			const netplay::Status& st = Net().GetStatus();
+			int ping = st.ping_ms;
+			for (const netplay::Player& pl : st.players)
+				ping = std::max(ping, pl.ping_ms);
+			OrbisLog("[netplay] frame %u: %llu rollback(s), %llu replayed, %llu resync(s), %llu wait(s), ping %d ms",
+				unsigned(st.frame), (unsigned long long)st.rollbacks, (unsigned long long)st.replayed,
+				(unsigned long long)st.resyncs, (unsigned long long)g_net.waits, ping);
+		}
+	}
+	else if (g.rewinding)
 	{
 		if (!g.rewind.empty())
 		{

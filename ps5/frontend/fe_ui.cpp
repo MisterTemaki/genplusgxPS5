@@ -4,6 +4,8 @@
 
 #include "fe_ui.h"
 
+#include "fe_emu.h"
+
 #include "fe_text.h"
 
 #include "ProsperoInput.h"
@@ -82,6 +84,7 @@ bool NavReader::Repeat(uint32_t cur, uint32_t down, uint32_t bit, double now, in
 void Present()
 {
 	ps5video::Present(0, 0, 0, 0, true);
+	emu::NetplayPoll(); // 2.3.0: the other consoles of a netplay session keep being answered (the keyboard, a dialog)
 }
 
 void Header(const char* subtitle)

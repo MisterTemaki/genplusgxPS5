@@ -8,6 +8,9 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include "fe_netplay.h"
+
+#include <cstdint>
 #include <string>
 
 namespace emu
@@ -93,4 +96,18 @@ void Osd(const std::string& text); // a message over the game for a few seconds
 
 // Redraws the last frame into the surface (the pause menu draws over it).
 void RedrawLastFrame();
+
+// 2.3.0: netplay (fe_netplay.h): host a session or join one (the pause menu's Netplay screen), up to four players on up
+// to four consoles. During a session the cheats, fast forward and rewind are off, only the host loads states or resets,
+// and the host's pad type and 4-player adapter apply on every console.
+bool NetplayHost(uint16_t port, int players);
+bool NetplayJoin(const std::string& address, uint16_t port, int players);
+void NetplayStop();
+bool NetplayActive();
+bool NetplayIsHost();
+const netplay::Status& NetplayStatus();
+std::string NetplayError();   // why the last session stopped or couldn't start, translated ("" if nothing to say)
+std::string NetplayRefusal(); // why a session can't start now (English, for fe::T), "" when it can
+void NetplayPoll();           // the menus, every frame: the other consoles keep being answered
+std::string NetplayLocalAddress(); // this console's IPv4 address on its network ("" when unknown)
 } // namespace emu

@@ -170,6 +170,12 @@ bool Settings::LoadFrom(const std::string& path)
 			last_tab = Clamp(n, 0, 2);
 		else if (key == "last_rom")
 			last_rom = val;
+		else if (key == "netplay_address")
+			netplay_address = std::string(val).substr(0, 15);
+		else if (key == "netplay_port")
+			netplay_port = Clamp(n, 1, 65535);
+		else if (key == "netplay_players")
+			netplay_players = Clamp(n, 1, 4);
 	}
 	fclose(f);
 	return true;
@@ -240,6 +246,9 @@ bool Settings::SaveTo(const std::string& path, bool game_keys_only) const
 		fprintf(f, "shelf_family=%d\n", shelf_family);
 		fprintf(f, "last_tab=%d\n", last_tab);
 		fprintf(f, "last_rom=%s\n", last_rom.c_str());
+		fprintf(f, "netplay_address=%s\n", netplay_address.c_str());
+		fprintf(f, "netplay_port=%d\n", netplay_port);
+		fprintf(f, "netplay_players=%d\n", netplay_players);
 	}
 	bool ok = ferror(f) == 0;
 	ok = fflush(f) == 0 && ok;

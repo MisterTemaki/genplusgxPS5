@@ -10,6 +10,9 @@ works: the core's CPU and video for that system, the port's scaler and tiler, an
 mdplus: a Mega Drive ROM that asks an MD+ (MegaSD) for CD track 2, looped (tests/make_test_cd.py's tones).
 cdbios: a stand-in Sega CD BIOS (save it as bios/bios_CD_U.bin): the picture as above, and the RAM cartridge's
 first byte $42, or $FF while Cross is held.
+netplay (2.3.0, Mega Drive): pads 1 and 2 (ports A and B): the backdrop is red while pad 1's B is held, green while pad
+2's is, both yellow, black when neither; each pass adds the two pads' bytes into RAM ($FF0010, $FF0011), so two
+consoles that ran different pads end up with different states.
 cheat (any system), cdbioscheat: the backdrop's colour is read from RAM every frame ($FF0000 on the Mega Drive, $C000 on
 the 8-bit systems), where the ROM puts red at boot: a RAM cheat changes the picture's colour.
 """
@@ -72,6 +75,54 @@ def sms(ramcolor=False):
     rom[0:len(code)] = code
     rom[0x7FF0:0x7FF8] = b"TMR SEGA"
     rom[0x7FFF] = 0x4C  # SMS export, 32 KiB
+    return bytes(rom)
+
+
+def md_netplay():
+    code = bytes.fromhex(
+        "41F900C00004"      # lea $C00004,a0      VDP control
+        "43F900C00000"      # lea $C00000,a1      VDP data
+        "30BC8004"          # move.w #$8004,(a0)  mode 1
+        "30BC8144"          # move.w #$8144,(a0)  mode 2: display on, mode 5
+        "30BC8700"          # move.w #$8700,(a0)  backdrop: palette 0, colour 0
+        "13FC004000A10009"  # move.b #$40,$A10009 port A: TH is an output
+        "13FC004000A1000B"  # move.b #$40,$A1000B port B: TH is an output
+        "42B900FF0010"      # clr.l $FF0010
+    )
+    loop = len(code)
+    code += bytes.fromhex(
+        "13FC004000A10003"  # move.b #$40,$A10003 port A: TH high
+        "13FC004000A10005"  # move.b #$40,$A10005 port B: TH high
+        "4E714E71"          # nop; nop
+        "103900A10003"      # move.b $A10003,d0   pad 1
+        "163900A10005"      # move.b $A10005,d3   pad 2
+        "D13900FF0010"      # add.b d0,$FF0010
+        "D73900FF0011"      # add.b d3,$FF0011
+        "7200"              # moveq #0,d1         black
+        "08000004"          # btst #4,d0          pad 1's B
+        "6604"              # bne.s +4
+        "0041000E"          # or.w #$000E,d1      red
+        "08030004"          # btst #4,d3          pad 2's B
+        "6604"              # bne.s +4
+        "004100E0"          # or.w #$00E0,d1      green
+        "20BCC0000000"      # move.l #$C0000000,(a0)  CRAM write, address 0
+        "3281"              # move.w d1,(a1)
+    )
+    disp = loop - (len(code) + 2)
+    code += bytes([0x60, disp & 0xFF])  # bra.s loop
+    rom = bytearray([0xFF] * 0x20000)
+    struct.pack_into(">II", rom, 0, 0x00FFFE00, 0x00000200)
+    for v in range(2, 64):
+        struct.pack_into(">I", rom, v * 4, 0x00000200)
+    rom[0x100:0x200] = b" " * 0x100
+    rom[0x100:0x110] = b"SEGA MEGA DRIVE "
+    rom[0x120:0x150] = b"GENESIS PLUS GX PS5 NETPLAY".ljust(48)
+    rom[0x150:0x180] = b"GENESIS PLUS GX PS5 NETPLAY".ljust(48)
+    rom[0x180:0x18E] = b"GM 00000000-01"
+    struct.pack_into(">II", rom, 0x1A0, 0, len(rom) - 1)
+    struct.pack_into(">II", rom, 0x1A8, 0xFF0000, 0xFFFFFF)
+    rom[0x1F0:0x1F3] = b"JUE"
+    rom[0x200:0x200 + len(code)] = code
     return bytes(rom)
 
 
@@ -190,6 +241,8 @@ def main():
             return md("ntsc", ramcolor=True)
         if region == "cdbioscheat":
             return md("ntsc", cdram=True, ramcolor=True)
+        if region == "netplay":
+            return md_netplay()
         return md(region)
     cheat = region == "cheat"
     data = {"md": mega, "gen": mega, "bin": mega, "sms": lambda: sms(cheat), "gg": lambda: gg(cheat)}[ext]()

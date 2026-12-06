@@ -50,6 +50,10 @@ struct Settings
 	int shelf_family = 0; // fe::Family the shelf shows
 	int last_tab = 0; // the shelf's storage tab (fe_tabs.h): 0 Internal, 1 USB, 2 Network
 	std::string last_rom; // the shelf puts the selection on this game
+	// 2.3.0: netplay (fe_netplay.h): the host's address to join, the TCP port, and how many players this console brings
+	std::string netplay_address;
+	int netplay_port = 55435;
+	int netplay_players = 1; // 1-4: this console's controllers 1 to n
 
 	void Load();
 	// Writes the settings: the global file, and -- while a game with its own settings runs -- that game's file
