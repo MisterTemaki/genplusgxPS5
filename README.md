@@ -648,8 +648,9 @@ does it (it is not compatible with RetroArch: only Genesis Plus GX PS5 consoles 
   consoles on one network), and the others enter the host's internet address. If the router's own internet address
   (on its status page) is another one: from 100.64.0.0 to 100.127.255.255, the provider shares one address among its
   customers (CGNAT) and forwarding the port can't work (another player hosts, or the provider gives the router an
-  address of its own); any other, a second router stands in front of yours (the provider's), and it must forward the
-  port too, or be set to bridge mode. There is no lobby,
+  address of its own); a home-network one (10.x, 172.16-31.x, 192.168.x), a second router stands in front of yours
+  (often the provider's box): it must forward the port too, or be set to bridge mode (ask the provider; on a 4G/5G
+  router it is often CGNAT again). There is no lobby,
   no relay server and no automatic port opening; the connection isn't encrypted, so play with people you know.
 - **Joining:** load the same game, pause menu, Netplay, **Host's address** (typed on the on-screen keyboard), **Join a
   game**, then Resume. The host's game comes over: every console plays it from there.
