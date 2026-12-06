@@ -1912,12 +1912,18 @@ bool NetStart(bool host, const std::string& address, uint16_t port, int players)
 
 bool NetplayHost(uint16_t port, int players)
 {
-	return NetStart(true, "", port, players);
+	const bool ok = NetStart(true, "", port, players);
+	if (!ok)
+		OrbisLog("[netplay] can't host: %s", g_net.error.c_str());
+	return ok;
 }
 
 bool NetplayJoin(const std::string& address, uint16_t port, int players)
 {
-	return NetStart(false, address, port, players);
+	const bool ok = NetStart(false, address, port, players);
+	if (!ok)
+		OrbisLog("[netplay] can't join: %s", g_net.error.c_str());
+	return ok;
 }
 
 void NetplayStop()

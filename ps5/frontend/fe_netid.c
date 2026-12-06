@@ -112,7 +112,7 @@ void fe_netid_battery_load(const unsigned char* in)
 // What the core keeps between frames and its states leave out (fe_netid.h): fixed-size fields, in this order.
 enum
 {
-	kHiddenFixed = 4 + 4 + 4 + 4 + 8 // refresh, prefetch address and data, the YM2612's busy flag, 5 flags and 3 zeros
+	kHiddenFixed = 4 + 4 + 4 + 4 + 8 // refresh, prefetch address and data, the YM2612's busy flag, 4 flags and 4 zeros
 };
 
 unsigned long fe_netid_hidden_size(void)
@@ -142,8 +142,7 @@ void fe_netid_hidden_save(unsigned char* out)
 	out[1] = interlaced;
 	out[2] = im2_flag;
 	out[3] = z80_last_fetch;
-	out[4] = (bitmap.viewport.changed & 2) ? 1 : 0; // the interlaced mode to check at the next frame's start (system.c)
-	out[5] = out[6] = out[7] = 0;
+	out[4] = out[5] = out[6] = out[7] = 0;
 	out += 8;
 	gamepad_context_save(out);
 	teamplayer_context_save(out + gamepad_context_size());
@@ -164,8 +163,8 @@ void fe_netid_hidden_load(const unsigned char* in)
 	interlaced = in[1];
 	im2_flag = in[2];
 	z80_last_fetch = in[3];
-	if (in[4])
-		bitmap.viewport.changed |= 2; // (the load may have set it too: the check then finds the mode as it is)
+	if (interlaced != ((reg[12] & 0x02) >> 1))
+		bitmap.viewport.changed |= 2; // the mode changed in the last frame: the next one's start finds it (system.c)
 	in += 8;
 	if (im2_flag && (reg[1] & 0x04))
 	{
