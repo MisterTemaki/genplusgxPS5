@@ -1107,7 +1107,7 @@ bool NetSetup(const netplay::Setup& setup)
 		g_net.told_tap = true;
 		const std::string shown = T("Players 3 and 4 need the host's 4-player adapter (Settings, CONTROLS).");
 		OrbisLog("[netplay] shown: %s", shown.c_str());
-		OsdShown(shown);
+		emu::OsdShown(shown);
 	}
 	return true;
 }
