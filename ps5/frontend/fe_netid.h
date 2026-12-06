@@ -19,6 +19,13 @@ unsigned long fe_netid_battery_size(void);
 void fe_netid_battery_save(unsigned char* out);
 void fe_netid_battery_load(const unsigned char* in);
 
+// What the core keeps from one frame to the next and its state leaves out (a load resets it): the 68000's bus refresh
+// timing and prefetch, the YM2612's busy flag, the interlaced field, the pads' and the 4-player adapter's own state.
+// Netplay sends it with the state too, so a console that loads one to run frames again goes on exactly as the others.
+unsigned long fe_netid_hidden_size(void);
+void fe_netid_hidden_save(unsigned char* out);
+void fe_netid_hidden_load(const unsigned char* in);
+
 #ifdef __cplusplus
 }
 #endif

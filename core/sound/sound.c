@@ -491,7 +491,12 @@ int sound_context_save(uint8 *state)
     save_param(&config.opll, sizeof(config.opll));
     if (config.opll)
     {
-      save_param(&opll, sizeof(opll));
+      /* PS5 port (2.3.0): the patch table's address is left out (saved as 0), as it changes from one run to the next
+         (netplay compares the states of two consoles byte for byte); sound_context_load sets it again */
+      opll_t saved;
+      memcpy(&saved, &opll, sizeof(opll));
+      saved.patchrom = NULL;
+      save_param(&saved, sizeof(saved));
       save_param(&opll_accm, sizeof(opll_accm));
       save_param(&opll_sample, sizeof(opll_sample));
       save_param(&opll_cycles, sizeof(opll_cycles));
@@ -543,6 +548,12 @@ int sound_context_load(uint8 *state)
     if (config_opll)
     {
       load_param(&opll, sizeof(opll));
+      {
+        /* PS5 port (2.3.0): this run's patch table, not the address saved by another run (or 0, as saved since) */
+        opll_t fresh;
+        OPLL_Reset(&fresh, opll.chip_type);
+        opll.patchrom = fresh.patchrom;
+      }
       load_param(&opll_accm, sizeof(opll_accm));
       load_param(&opll_sample, sizeof(opll_sample));
       load_param(&opll_cycles, sizeof(opll_cycles));
@@ -561,4 +572,16 @@ int sound_context_load(uint8 *state)
   fm_cycles_count = fm_cycles_start;
 
   return bufferptr;
+}
+
+/* PS5 port (2.3.0): when the YM2612's busy flag clears, which the core's states leave out: netplay sends it with a state,
+   so a console that loads one to run frames again goes on as the others do */
+int sound_fm_busy_get(void)
+{
+  return fm_cycles_busy;
+}
+
+void sound_fm_busy_set(int cycles)
+{
+  fm_cycles_busy = cycles;
 }

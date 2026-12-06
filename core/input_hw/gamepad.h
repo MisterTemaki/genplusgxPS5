@@ -48,6 +48,9 @@ extern unsigned char gamepad_1_read(void);
 extern unsigned char gamepad_2_read(void);
 extern void gamepad_1_write(unsigned char data, unsigned char mask);
 extern void gamepad_2_write(unsigned char data, unsigned char mask);
+extern unsigned int gamepad_context_size(void); /* PS5 port (2.3.0): see gamepad.c */
+extern void gamepad_context_save(uint8 *state);
+extern void gamepad_context_load(const uint8 *state);
 extern unsigned char wayplay_1_read(void);
 extern unsigned char wayplay_2_read(void);
 extern void wayplay_1_write(unsigned char data, unsigned char mask);

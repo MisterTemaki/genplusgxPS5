@@ -42,6 +42,9 @@
 /* Function prototypes */
 extern void teamplayer_init(int port);
 extern void teamplayer_reset(int port);
+extern unsigned int teamplayer_context_size(void); /* PS5 port (2.3.0): see teamplayer.c */
+extern void teamplayer_context_save(uint8 *state);
+extern void teamplayer_context_load(const uint8 *state);
 extern unsigned char teamplayer_1_read(void);
 extern unsigned char teamplayer_2_read(void);
 extern void teamplayer_1_write(unsigned char data, unsigned char mask);

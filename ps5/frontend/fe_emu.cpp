@@ -1028,29 +1028,32 @@ void RewindClear()
 
 // ---- 2.3.0: netplay's hooks into Genesis Plus GX --------------------------------------------------------------------
 // A state for netplay: the core's (retro_serialize: its buffer zeroed first, as the core writes only what it has, and
-// the rest would differ from console to console), then the battery RAM it leaves out (fe_netid.h), so every console
-// plays with the host's.
+// the rest would differ from console to console), then the battery RAM it leaves out, so every console plays with the
+// host's, and what it keeps between frames and leaves out too (fe_netid.h: a console that loads a state to run frames
+// again goes on as the others do).
 bool NetSave(netplay::State& out)
 {
-	const size_t core = retro_serialize_size(), battery = fe_netid_battery_size();
-	if (!core || core + battery > netplay::kMaxState)
+	const size_t core = retro_serialize_size(), battery = fe_netid_battery_size(), hidden = fe_netid_hidden_size();
+	if (!core || core + battery + hidden > netplay::kMaxState)
 		return false;
-	out.assign(core + battery, 0);
+	out.assign(core + battery + hidden, 0);
 	if (!retro_serialize(out.data(), core))
 		return false;
 	fe_netid_battery_save(out.data() + core);
+	fe_netid_hidden_save(out.data() + core + battery);
 	return true;
 }
 
 // Genesis Plus GX loads every state the same way (rollback or not).
 bool NetLoad(const netplay::State& in, bool /*rollback*/)
 {
-	const size_t core = retro_serialize_size(), battery = fe_netid_battery_size();
-	if (!core || in.size() != core + battery)
+	const size_t core = retro_serialize_size(), battery = fe_netid_battery_size(), hidden = fe_netid_hidden_size();
+	if (!core || in.size() != core + battery + hidden)
 		return false;
 	if (!retro_unserialize(in.data(), core))
 		return false;
 	fe_netid_battery_load(in.data() + core);
+	fe_netid_hidden_load(in.data() + core + battery);
 	return true;
 }
 
@@ -1784,14 +1787,18 @@ void NetCheck()
 	if (st.event != g_net.event)
 	{
 		g_net.event = st.event;
-		OsdShown(Fmt(T(st.notice.c_str()), st.notice_arg));
+		const std::string shown = Fmt(T(st.notice.c_str()), st.notice_arg);
+		OrbisLog("[netplay] shown: %s", shown.c_str());
+		OsdShown(shown);
 	}
 	if (st.phase == netplay::Phase::Failed)
 	{
 		g_net.error = st.error;
 		g_net.error_arg = st.error_arg;
 		NetplayStop();
-		OsdShown(NetplayError());
+		const std::string shown = NetplayError();
+		OrbisLog("[netplay] shown: %s", shown.c_str());
+		OsdShown(shown);
 	}
 }
 

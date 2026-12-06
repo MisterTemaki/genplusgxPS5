@@ -2243,7 +2243,26 @@ int YM2612SaveContext(unsigned char *state)
   int bufferptr = 0;
 
   /* save YM2612 context */
-  save_param(&ym2612, sizeof(ym2612));
+  {
+    /* PS5 port (2.3.0): the context's pointers are left out (saved as 0): they change from one run to the next, and
+       netplay compares the states of two consoles byte for byte; YM2612LoadContext sets them again (the DT indexes
+       below, setup_connection) */
+    static YM2612 saved;
+    memcpy(&saved, &ym2612, sizeof(ym2612));
+    for (c=0; c<6; c++)
+    {
+      for (s=0; s<4; s++)
+      {
+        saved.CH[c].SLOT[s].DT = NULL;
+      }
+      saved.CH[c].connect1 = NULL;
+      saved.CH[c].connect2 = NULL;
+      saved.CH[c].connect3 = NULL;
+      saved.CH[c].connect4 = NULL;
+      saved.CH[c].mem_connect = NULL;
+    }
+    save_param(&saved, sizeof(saved));
+  }
 
   /* save DT table index for each channel slots */
   for (c=0; c<6; c++)

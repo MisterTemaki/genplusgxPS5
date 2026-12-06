@@ -661,6 +661,11 @@ During a session:
   joined writes no battery save during the session, and gets its own game and battery RAM back when it ends.
 - A game whose state doesn't come back exactly can't be played over the network (the app checks before a session
   starts).
+- What the core keeps from one frame to the next and leaves out of its states (the 68000's bus refresh timing and
+  prefetch, the YM2612's busy flag, the interlaced field, the pads' and the 4-player adapter's own state) comes with
+  the state too, so a console that runs frames again goes on exactly as the others. The core's states no longer hold
+  the addresses of its own tables (the Z80's interrupt handler, the FM chips' tables): they change from one run of the
+  app to the next, and a load sets them again.
 
 ## Cheats
 

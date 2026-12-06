@@ -175,3 +175,19 @@ void teamplayer_2_write(unsigned char data, unsigned char mask)
 {
   teamplayer_write(1, data, mask);
 }
+
+/* PS5 port (2.3.0): the 4-player adapter's own state, which the core's states leave out (gamepad.c's, as there) */
+unsigned int teamplayer_context_size(void)
+{
+  return sizeof(teamplayer);
+}
+
+void teamplayer_context_save(uint8 *state)
+{
+  memcpy(state, teamplayer, sizeof(teamplayer));
+}
+
+void teamplayer_context_load(const uint8 *state)
+{
+  memcpy(teamplayer, state, sizeof(teamplayer));
+}

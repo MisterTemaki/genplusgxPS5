@@ -2446,6 +2446,7 @@ npstart() { # dir pad dumps rom [VAR=value...]
 		ASAN_OPTIONS=detect_leaks=0 timeout 150 "$BIN" "$rom" >"$t/out.txt" 2>&1; echo $? >"$t/rc.txt" ) &
 }
 # the pause menu (L3 + R3 at flip $1), down to Netplay (the ninth row), then the steps after it (osk_pad.py's), back to the game
+# (a console with the host's address saved opens it at flip 120, the host's at 60: the host is hosting by then)
 npmenu() { # flip steps
 	local f=$1 steps=$2
 	printf '%s:%x;%s:0;%s' "$f" $((0x$L3R3)) $((f + 2)) "$(printf 'frame %d\npress DOWN 8\npress CROSS\nwait 10\n%s\nwait 20\npress CIRCLE\nwait 10\npress CIRCLE\n' $((f + 20)) "$steps" | python3 tests/osk_pad.py 2>/dev/null)"
@@ -2488,7 +2489,21 @@ expect "[ -n \"$paused_at\" ] && [ -n \"$ended_at\" ] && [ ${ended_at:-0} -gt $(
 rb=$(( $(nprb $H/root/logs/boot.log) + $(nprb $J/root/logs/boot.log) ))
 expect "[ \"\$(nprs $H/root/logs/boot.log)\" = 0 ] && [ \"\$(nprs $J/root/logs/boot.log)\" = 0 ] && [ $rb -gt 0 ] && ! grep -q 'the game differs' $H/root/logs/boot.log" "frames were run again ($rb rollback(s) on the two) and the two never disagreed (the state checksums compared about once a second)"
 expect "grep -q 'stopped: The host closed the session' $J/root/logs/boot.log && grep -q 'game is back as it was before the session' $J/root/logs/boot.log" "the host quits: the other console is told, and gets its own game back"
-grep -E '[A-Za-z]{2}' "$J/missing.txt" >"$J/untranslated.txt" 2>/dev/null
+# what was shown untranslated: only the game's name and texts already translated (the language tests' filter)
+python3 - "$J/missing.txt" $PWD/frontend/fe_i18n.cpp >"$J/untranslated.txt" 2>/dev/null <<'PY'
+import re, sys
+src = open(sys.argv[2], encoding='utf-8').read()
+translated = set(re.findall(r'"((?:[^"\\]|\\.)*)"', src))
+spec = re.compile(r'%(?:%|[-+ #0]*\d*(?:\.\d+)?(?:hh|h|ll|l|z)?[diouxXeEfgGcsp])')
+formats = [re.compile('^' + ''.join('.*' if spec.fullmatch(part) else re.escape(part)
+                                    for part in re.split('(' + spec.pattern + ')', f)) + '$')
+           for f in translated if '%' in f]
+for line in open(sys.argv[1], encoding='utf-8'):
+    t = line.rstrip('\n')
+    if t in translated or t == 'np' or not re.search('[A-Za-z]{2}', t) or any(f.match(t) for f in formats):
+        continue
+    print(t)
+PY
 expect "grep -q 'O anfitrião encerrou a sessão.' $J/root/logs/boot.log && [ ! -s $J/untranslated.txt ]" "Portuguese: every netplay text shown is translated ($(tr '\n' '|' <"$J/untranslated.txt" 2>/dev/null | head -c 300))"
 expect "! grep -q 'runtime error\|AddressSanitizer' $H/out.txt $J/out.txt" "no sanitizer reports"
 
@@ -2502,7 +2517,7 @@ printf 'netplay_port=%d\nnetplay_players=2\n' $NPORT >>"$H/root/genplus-ps5.ini"
 printf 'netplay_port=%d\nnetplay_address=127.0.0.1\n' $NPORT >>"$J/root/genplus-ps5.ini"
 HPAD="0:0;$(npmenu 60 'press DOWN 4
 press CROSS');380:$L2UP;382:0$(nphold 400 480 $CROSS);700:$L2DOWN;702:0$(npquit 1100)"
-JPAD="0:0;$(npmenu 60 'press DOWN 5
+JPAD="0:0;$(npmenu 120 'press DOWN 5
 press CROSS');800:$L2DOWN;802:0$(npquit 1000)"
 npstart "$H" "$HPAD" "540" "$H/root/roms/np.md" GENPLUS_HOST_PADS=2 GENPLUS_HOST_PAD2="0:0;500:4000;580:0"
 sleep 0.3
@@ -2526,7 +2541,7 @@ printf 'netplay_port=%d\n' $NPORT >>"$H/root/genplus-ps5.ini"
 printf 'netplay_port=%d\nnetplay_address=127.0.0.1\n' $NPORT >>"$J/root/genplus-ps5.ini"
 HPAD="0:0;$(npmenu 60 'press DOWN 4
 press CROSS')$(nphold 300 900 $CROSS)$(npquit 1000)"
-JPAD="0:0;$(npmenu 60 'press DOWN 5
+JPAD="0:0;$(npmenu 120 'press DOWN 5
 press CROSS')$(npquit 1200)"
 npstart "$H" "$HPAD" "" "$H/root/roms/save.md"
 sleep 0.3
@@ -2548,7 +2563,7 @@ printf 'netplay_port=%d\nnetplay_address=127.0.0.1\n' $NPORT >>"$J/root/genplus-
 npstart "$H" "0:0;$(npmenu 60 'press DOWN 4
 press CROSS')$(npquit 500)" "" "$H/root/roms/np.md"
 sleep 0.3
-npstart "$J" "0:0;$(npmenu 60 'press DOWN 5
+npstart "$J" "0:0;$(npmenu 120 'press DOWN 5
 press CROSS
 wait 60')$(npquit 400)" "" "$J/root/roms/np.md"
 wait

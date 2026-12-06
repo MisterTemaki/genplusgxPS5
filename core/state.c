@@ -254,7 +254,15 @@ int state_save(unsigned char *state)
   }
 
   /* Z80 */ 
-  save_param(&Z80, sizeof(Z80_Regs));
+  {
+    /* PS5 port (2.3.0): the IRQ callback's address is left out (saved as 0): it changes from one run to the next, and
+       netplay compares the states of two consoles byte for byte; state_load sets it again */
+    Z80_Regs z80;
+    memcpy(&z80, &Z80, sizeof(Z80_Regs));
+    z80.daisy = NULL;
+    z80.irq_callback = NULL;
+    save_param(&z80, sizeof(Z80_Regs));
+  }
 
   /* External HW */
   if (system_hw == SYSTEM_MCD)
