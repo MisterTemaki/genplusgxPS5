@@ -37,7 +37,7 @@ PC; the GameCube/Wii user interface (`gx/`) and the other ports are not used.
 
 > **Status (2.3.0):** builds with the ps5-payload-dev SDK into a signed native app, in two builds: **GPU** (RADV,
 > Mesa's Vulkan driver for AMD GPUs, ported to the PS5 by [PS5_Vulkan](https://github.com/mihawk-99/PS5_Vulkan),
-> linked into the app) and **CPU-only**. It passes 723 host tests, which run the same code (the core, the
+> linked into the app) and **CPU-only**. It passes 725 host tests, which run the same code (the core, the
 > frontend, the GPU renderer, every built-in slang shader, the shelf on the GPU) on Linux with the PS5 calls
 > simulated and the GPU renderer on a software Vulkan driver (lavapipe). **1.9 has run on a PS5** (a user's
 > console, 4K at 59.94 Hz): the GPU renderer started, the 26 built-in shaders loaded, crt-easymode took 0.6 ms of
@@ -85,7 +85,7 @@ README, "`GenesisPlusGXPS5.elf`" always means the current release's ELF.
 engine, the same author's, MIT): one console hosts, the others join it by IP address and port, and rollback keeps the
 game from waiting on the network. It is on the pause menu's new **Netplay** row. It works only between Genesis Plus GX
 PS5 consoles: see [Netplay](#netplay). The Netplay screen shows this console's internet address, the one the others
-enter to join over the internet. 723 host tests, a new group for netplay among them (rollback without a
+enter to join over the internet. 725 host tests, a new group for netplay among them (rollback without a
 disagreement, an MD+ game's CD audio included).
 
 **2.2.3:** **the cover of a game that hasheous.org has only as WebP comes from the game's next address.** The cover of
