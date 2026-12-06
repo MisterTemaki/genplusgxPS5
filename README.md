@@ -656,7 +656,8 @@ During a session:
 - **Only the host** loads states and resets the game; every console then goes on from it.
 - **The host's settings apply:** the pad type (3 or 6 buttons) and the 4-player adapter. Settings that change how the
   game runs and can't change in the middle of it must be the same on every console, or the host refuses the console
-  and says which: the region, the add-on, the FM chip, the sprite limit, and for a Sega CD game the BIOS and the RAM
+  and says which: the region, the FM chip, the sprite limit, the add-on the game runs with (the Add-on setting applies
+  when a game loads; the CD image or MD+ files beside the game count too), and for a Sega CD game the BIOS and the RAM
   cartridge. The settings the core reads (those, and the NTSC filter, the borders, the LCD and low-pass filters) stay
   as they were when the session started: a change made during it, or just before it and not yet in the game, applies
   when it ends.

@@ -1140,8 +1140,9 @@ netplay::Session& Net()
 }
 
 // What every console in a session must share (fe_netplay.h): the build, the game (fe_netid.h: its bytes, or the Sega CD
-// BIOS and disc), its region, and the settings that change how the game runs which can't change during it (the FM chip,
-// the sprite limit, the add-on: applied when the game starts). The pad type and adapter are the host's (NetSettings).
+// BIOS and disc), its region, the add-on it runs with (fe_netid.h: the hardware), and the settings that change how the
+// game runs which can't change during it (the FM chip, the sprite limit). The pad type and adapter are the host's
+// (NetSettings).
 std::string NetIdentity()
 {
 	std::string id;
@@ -1878,6 +1879,7 @@ bool NetStart(bool host, const std::string& address, uint16_t port, int players)
 		g.opts = g.opts_core;
 		g.opts_changed = false;
 		OrbisLog("[netplay] a settings change waits for the end of the session");
+		Osd("Netplay: your settings change applies when the session ends");
 	}
 	fe::cheats::Suspend(true); // the game's own bytes back (a cheat on one console only would set them apart)
 	auto undo = [] {
@@ -2030,7 +2032,8 @@ std::string NetplayError()
 		const char* label;
 	} kLabels[] = {
 		{"region", "the region (Settings, Region; or the game's own)"},
-		{"add_on", "the add-on (Settings, Add-on)"},
+		{"system", "the system the game runs on (the CD image or BIOS beside it)"},
+		{"add_on", "the add-on the game runs with (Settings, Add-on, when the game loads; the CD image or MD+ files beside it)"},
 		{"fm_chip", "the FM sound chip (Settings, FM chip)"},
 		{"sprite_limit", "the sprite limit (Settings, No sprite limit)"},
 		{"bios", "the Sega CD BIOS (bios/bios_CD_U.bin, _E or _J)"},
