@@ -642,12 +642,14 @@ does it (it is not compatible with RetroArch: only Genesis Plus GX PS5 consoles 
 - **Hosting:** load the game, open the pause menu (L3 + R3), **Netplay**, **Host a game**, then Resume: the game goes on
   while the others join. The screen shows the addresses to give the others and the TCP port (55435 by default): this
   console's address on the home network, and its **internet address** (the row *This console's internet address*,
-  asked of api.ipify.org, or ipv4.icanhazip.com and checkip.amazonaws.com, when the screen opens; it is not written
-  to the logs).
+  asked over HTTP of api.ipify.org, or ipv4.icanhazip.com and checkip.amazonaws.com, when the screen opens; it is not
+  written to the logs).
 - **Over the internet:** the host's router forwards the TCP port to the host PS5 (or a VPN on the routers puts the
   consoles on one network), and the others enter the host's internet address. If the router's own internet address
-  (on its status page) is another one, the provider shares one address among its customers (CGNAT) and forwarding the
-  port can't work: another player hosts, or the provider gives the router an address of its own. There is no lobby,
+  (on its status page) is another one: from 100.64.0.0 to 100.127.255.255, the provider shares one address among its
+  customers (CGNAT) and forwarding the port can't work (another player hosts, or the provider gives the router an
+  address of its own); any other, a second router stands in front of yours (the provider's), and it must forward the
+  port too, or be set to bridge mode. There is no lobby,
   no relay server and no automatic port opening; the connection isn't encrypted, so play with people you know.
 - **Joining:** load the same game, pause menu, Netplay, **Host's address** (typed on the on-screen keyboard), **Join a
   game**, then Resume. The host's game comes over: every console plays it from there.
