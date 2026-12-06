@@ -2455,7 +2455,8 @@ nphold() { printf ';%s:%s;%s:0' "$1" "$3" "$2"; }
 npquit() { printf ';%s:%x;%s:0;%s:%s;%s:0;%s:%s;%s:0' "$1" $((0x$L3R3)) $(($1 + 2)) $(($1 + 20)) $UP $(($1 + 22)) $(($1 + 30)) $CROSS $(($1 + 32)); }
 nprb() { local n; n=$(sed -n 's/.*\[netplay\] the session: \([0-9]*\) rollback(s).*/\1/p' "$1" | tail -1); echo "${n:-0}"; }
 nprs() { sed -n 's/.*\[netplay\] the session: .* \([0-9]*\) resync(s).*/\1/p' "$1" | tail -1; }
-# a colour in one of a console's pictures (dir colour flip...): a console shows the other's pad a moment after its flip
+# a colour in one of a console's pictures (dir colour flip...): a console shows the other's pad at another flip than the
+# other's own (it started later, and its menus flip slower), so a window of pictures is looked at
 npcolour() { local d=$1 c=$2 f; shift 2; for f in "$@"; do $CHECK $d/dump/flip00$f.ppm 960 540 $c >/dev/null && return 0; done; return 1; }
 NPORT=$((40000 + RANDOM % 9000))
 H=$(newroot t65h); J=$(newroot t65j)
@@ -2472,16 +2473,16 @@ JPAD="0:0;$(npmenu 60 'press DOWN
 field 127.0.0.1
 press DOWN 4
 press CROSS')$(nphold 520 530 $CROSS)$(nphold 560 570 $CROSS)$(nphold 600 700 $CROSS)$(nphold 720 730 $CROSS)$(nphold 740 750 $CROSS);760:$L3R3;762:0;860:$CIRCLE;862:0$(npquit 1500)"
-npstart "$H" "$HPAD" "450,640,660,680,700,720,860,900,940" "$H/root/roms/np.md"
+npstart "$H" "$HPAD" "450,620,640,660,680,700,720,740,760,780,800,820,840,860,900,940" "$H/root/roms/np.md"
 sleep 0.3
-npstart "$J" "$JPAD" "430,450,470,490,510,530,650" "$J/root/roms/np.md" GENPLUS_HOST_I18N_MISSING="$J/missing.txt"
+npstart "$J" "$JPAD" "300,320,340,360,380,400,420,440,460,480,500,520,540,560,650" "$J/root/roms/np.md" GENPLUS_HOST_I18N_MISSING="$J/missing.txt"
 wait
 expect "[ \"\$(cat $H/rc.txt)\" = 0 ] && [ \"\$(cat $J/rc.txt)\" = 0 ]" "two consoles: both exit 0"
 expect "grep -q '\[netplay\] hosting on TCP $NPORT' $H/root/logs/boot.log && grep -q '\[netplay\] playing: player(s) 1 to 1 here' $H/root/logs/boot.log" "the host hosts from the pause menu's Netplay screen"
 expect "grep -q 'netplay_address=127.0.0.1' $J/root/genplus-ps5.ini && grep -q '\[netplay\] joining 127.0.0.1 on TCP $NPORT' $J/root/logs/boot.log && grep -q '\[netplay\] playing: player(s) 2 to 2 here' $J/root/logs/boot.log" "the other types the host's address on the keyboard and joins as player 2"
 expect "grep -q 'epoch 1: the host.s state loaded' $J/root/logs/boot.log" "... and gets the host's game"
-expect "$CHECK $H/dump/flip00450.ppm 960 540 red >/dev/null && npcolour $J red 430 450 470 490 510 530" "player 1's B (the host's pad): red on both consoles"
-expect "npcolour $H green 640 660 680 700 720 && $CHECK $J/dump/flip00650.ppm 960 540 green >/dev/null" "player 2's B (the other console's pad): green on both"
+expect "$CHECK $H/dump/flip00450.ppm 960 540 red >/dev/null && npcolour $J red 300 320 340 360 380 400 420 440 460 480 500 520 540 560" "player 1's B (the host's pad): red on both consoles"
+expect "npcolour $H green 620 640 660 680 700 720 740 760 780 800 820 840 && $CHECK $J/dump/flip00650.ppm 960 540 green >/dev/null" "player 2's B (the other console's pad): green on both"
 box=no
 for f in 00860 00900 00940; do $CHECK $H/dump/flip$f.ppm 960 965 26 24 48 >/dev/null 2>&1 && box=yes; done
 paused_at=$(sed -n 's/.*\[netplay\] waiting at frame \([0-9]*\): Netplay: paused on another console.*/\1/p' $H/root/logs/boot.log | tail -1)
@@ -2523,11 +2524,11 @@ JPAD="0:0;$(npmenu 120 'press DOWN 5
 press CROSS');800:$L2DOWN;802:0$(npquit 1000)"
 npstart "$H" "$HPAD" "540,560,580,600,620,640" "$H/root/roms/np.md" GENPLUS_HOST_PADS=2 GENPLUS_HOST_PAD2="0:0;500:4000;620:0"
 sleep 0.3
-npstart "$J" "$JPAD" "540,560,580,600,620,640" "$J/root/roms/np.md"
+npstart "$J" "$JPAD" "420,440,460,480,500,520,540,560,580,600,620,640,660,680,700,720,740,760" "$J/root/roms/np.md"
 wait
 expect "[ \"\$(cat $H/rc.txt)\" = 0 ] && [ \"\$(cat $J/rc.txt)\" = 0 ]" "two players on the host and one on the other: both exit 0"
 expect "grep -q 'playing: player(s) 1 to 2 here' $H/root/logs/boot.log && grep -q 'playing: player(s) 3 to 3 here' $J/root/logs/boot.log" "players 1-2 on the host, 3 on the other"
-expect "npcolour $H green 540 560 580 600 620 640 && npcolour $J green 540 560 580 600 620 640" "the host's second controller is player 2 (green on both)"
+expect "npcolour $H green 540 560 580 600 620 640 && npcolour $J green 420 440 460 480 500 520 540 560 580 600 620 640 660 680 700 720 740 760" "the host's second controller is player 2 (green on both)"
 expect "grep -q 'load state 1: ok' $H/root/logs/boot.log && grep -q 'epoch 2 (the host.s game changed)' $H/root/logs/boot.log && grep -q 'epoch 2: the host.s state loaded' $J/root/logs/boot.log" "the host loads a state: the other console gets it"
 expect "grep -q 'load state 1: refused, netplay' $J/root/logs/boot.log" "the other console can't load one"
 expect "grep -q 'Player 3 left the game' $H/root/logs/boot.log && grep -q 'hosting: nobody else in (a console left)' $H/root/logs/boot.log" "it quits first: the host says player 3 left, and plays on alone"
