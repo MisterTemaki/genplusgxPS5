@@ -136,7 +136,8 @@ bool SafeCoverFile(const std::string& f)
 	for (const char* folder : kFolders)
 		known = known || (strlen(folder) == slash && f.compare(0, slash, folder) == 0);
 	const std::string name = f.substr(slash + 1);
-	return known && name.size() > 4 && name.size() < 250 && name.find('/') == std::string::npos &&
+	// under 240 bytes, so the temporary name (WriteFileAtomicTo's ".<pid>.part" added) stays within a file name's 255
+	return known && name.size() > 4 && name.size() < 240 && name.find('/') == std::string::npos &&
 		   name.find('\\') == std::string::npos && name != ".png" && name[0] != '.' &&
 		   name.compare(name.size() - 4, 4, ".png") == 0;
 }
