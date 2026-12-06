@@ -3004,6 +3004,185 @@ expect "grep -q 'shown: RetroAchievements | Back online' $T/root/logs/boot.log &
 ra_shot "$SHELF66" ra-11-shelf-notification.png
 rm -f "$T"/dump/*.ppm
 ra_stop
+# 66v: the notifications over the GPU's picture (the surface laid over it, premultiplied): the same boxes, the game under
+# them; the badge drawn in its box
+ra_setup t66v
+ra_token
+ra_server; ra_helper
+rc=$(GENPLUS_HOST_GPU=1 rarun "$T" "0:0;$(B_HOLD 100 160);$(QUITAT 300)" "150" "$T/root/roms/RA Test.md")
+expect "[ $rc = 0 ] && grep -q 'renderer: GPU' $T/root/logs/boot.log && [ \$(ra_note 'Press B') = 1 ]" "the GPU renderer: Press B unlocked"
+expect "$CHECK $T/dump/flip00150.ppm 960 300 green >/dev/null && ! $CHECK $T/dump/flip00150.ppm 400 900 green >/dev/null 2>&1 && ! $CHECK $T/dump/flip00150.ppm 400 900 red >/dev/null 2>&1" "the GPU renderer: the notification boxes over the picture's bottom left, the game around them"
+nosan "$T"
+ra_shot "$T/dump/flip00150.ppm" ra-13-unlock-toast-gpu.png
+ra_stop
+
+# --- the login's and the requests' robustness (Snes9x PS5 2.11's reviews), with this app's helper
+waitcount() { for i in $(seq 1 300); do [ "$(grep -c "$1" "$T/root/logs/boot.log" 2>/dev/null)" -ge "$2" ] && return 0; sleep 0.1; done; return 1; }
+BACK_TO_LIST() { echo "$1:$L3R3;$(($1 + 2)):0;$(($1 + 10)):$UP;$(($1 + 12)):0;$(($1 + 16)):$UP;$(($1 + 18)):0;$(($1 + 24)):$CROSS;$(($1 + 26)):0"; }
+OLD_HELPER_PY='
+import socket, struct, sys, time
+s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.bind(("127.0.0.1", int(sys.argv[1]))); s.listen(4); s.settimeout(40)
+end = time.time() + 40
+while time.time() < end:
+    try:
+        c, _ = s.accept()
+    except OSError:
+        break
+    req = b""
+    while len(req) < 0xA10:
+        d = c.recv(0xA10 - len(req))
+        if not d: break
+        req += d
+    if len(req) == 0xA10:
+        magic, cmd, pid, ret = struct.unpack_from("<IiiI", req, 0)
+        if cmd == 5:  # the jailbreak: yes; anything else: closed without a word, as an older helper does
+            out = bytearray(req); struct.pack_into("<i", out, 12, 0); out[16:18] = b"ok"; c.sendall(bytes(out))
+    c.close()
+'
+
+# 66o: the helper answers every RetroAchievements request, even one it refuses: an app it doesn't know is refused with a
+# reason (not taken for an older helper), and a body cut short is answered as a network problem
+ra_setup t66o
+ra_token
+ra_server
+GENPLUS_HOST_JB_TITLE=PPSA99203 GENPLUS_RA_TEST_HOST=$RA_HOST GENPLUS_PS5_ROOT=$T/root ASAN_OPTIONS=detect_leaks=0 timeout 150 "$HELPER" >"$T/helper.txt" 2>&1 &
+RA_HLP=$!
+waitfor "$T/root/logs/helper.log" "listening" || sleep 1
+rc=$(rarun "$T" "0:0;$(QUITAT 200)" "" "$T/root/roms/RA Test.md")
+expect "[ $rc = 0 ] && grep -q 'RetroAchievements request refused: not our app' $T/root/logs/helper.log && grep -q 'r=login2: refused 0.*not Genesis Plus GX PS5' $T/root/logs/boot.log && ! grep -q 'an older helper\|Update the helper' $T/root/logs/boot.log" "a request from another app: answered \"refused\", not taken for an older helper"
+ra_stop
+ra_setup t66o2
+ra_server; ra_helper
+CUT=$(python3 - "$GENPLUS_HELPER_PORT" "$RA_HOST/dorequest.php" <<'PY'
+import os, socket, struct, sys
+s = socket.create_connection(("127.0.0.1", int(sys.argv[1])), timeout=20)
+req = bytearray(0xA10)
+struct.pack_into("<IiiI", req, 0, 0xDEADBEEF, 8, os.getpid(), 100)  # a body of 100 bytes announced
+url = sys.argv[2].encode(); req[16:16 + len(url)] = url
+ua = b"GenesisPlusGXPS5/test"; req[16 + 0x500:16 + 0x500 + len(ua)] = ua
+s.sendall(bytes(req) + b"r=login2&u=")  # 11 of them, then the end
+s.shutdown(socket.SHUT_WR)
+a = b""
+while len(a) < 0xA10:
+    d = s.recv(0xA10 - len(a))
+    if not d: break
+    a += d
+print(struct.unpack_from("<i", a, 12)[0] if len(a) == 0xA10 else "closed", a[16 + 0x500:].split(b"\0")[0].decode() if len(a) == 0xA10 else "")
+PY
+)
+expect "[ \"$CUT\" = '-1 the request was cut short' ]" "a body cut short: answered (kRaNetwork, \"the request was cut short\"), not just closed (got: $CUT)"
+ra_stop
+
+# 66p: the app started with an older helper; the player sends the 2.4.0 payload while it runs: the saved token is tried
+# again by itself (on the shelf) and goes through
+ra_setup t66p
+ra_token
+python3 -c "$OLD_HELPER_PY" "$GENPLUS_HELPER_PORT" &
+OLDH=$!
+sleep 0.5
+( GENPLUS_HOST_RA_RETRY_S=2 GENPLUS_HOST_REALTIME=1 MAXFLIPS=1500 rarun "$T" "0:0;$(SHELFQUIT_AT 1300)" "" >"$T/rc.txt" ) &
+GAME=$!
+waitlog 'r=login2: an older helper'
+kill $OLDH 2>/dev/null; wait $OLDH 2>/dev/null
+ra_server; ra_helper
+waitlog 'logged in as Tester'
+wait $GAME
+expect "[ \"\$(cat $T/rc.txt)\" = 0 ] && grep -q 'r=login2: an older helper' $T/root/logs/boot.log && grep -q 'logged in as Tester' $T/root/logs/boot.log && [ \$(ra_req r=login2 token_ok=True) = 1 ]" "an older helper, then the 2.4.0 one: the saved token is tried again and goes through"
+ra_stop
+
+# 66q: booted with the server out of reach; it is back before the game starts: the game's start tries the saved token at
+# once (no wait for the next retry), and the game is a hardcore session from its first frame. That login answers 3 s
+# late: a state saved and loaded meanwhile is refused (the hardcore rules hold while the login is under way)
+ra_setup t66q
+ra_token
+python3 - "$T/ra.json" <<'PY'
+import json, sys
+c = json.load(open(sys.argv[1])); c["delay_first"] = {"login2": 3}; json.dump(c, open(sys.argv[1], "w"))
+PY
+ra_helper
+( GENPLUS_HOST_RA_RETRY_S=60 GENPLUS_HOST_REALTIME=1 MAXFLIPS=1800 rarun "$T" "0:0;600:$CROSS;602:0;640:$L2UP;642:0;680:$L2DOWN;682:0;$(B_HOLD 900 960);$(BACK_TO_LIST 1200);$(SHELFQUIT_AT 1500)" "" >"$T/rc.txt" ) &
+GAME=$!
+waitlog 'login failed'
+ra_server
+wait $GAME
+expect "[ \"\$(cat $T/rc.txt)\" = 0 ] && grep -q 'the saved login is tried again for this game' $T/root/logs/boot.log && grep -q 'logged in as Tester' $T/root/logs/boot.log" "booted offline, the server back: the game's start tries the saved token again at once"
+expect "[ \$(ra_req r=achievementsets m=$RA_HASH) = 1 ] && [ \$(ra_req r=startsession g=4321 h=1) = 1 ] && [ \$(ra_req r=awardachievement a=101 h=1) = 1 ] && ! grep -q 'softcore for this game' $T/root/logs/boot.log" "the set loads behind the login: a hardcore session from the start, the unlock hardcore"
+expect "grep -q 'pause menu (RetroAchievements rows: yes, hardcore: on)' $T/root/logs/boot.log" "the pause menu's Hardcore row says On"
+expect "awk '/the saved login is tried again for this game/{p=1} /logged in as Tester/{p=0} p' $T/root/logs/boot.log | grep -q 'load state 1: refused, hardcore mode'" "while that login is still under way, the hardcore rules already hold: a state load is refused"
+ra_stop
+
+# 66r: a slow server is not an old helper. The first login answer comes after the app's timeout (1 s here): the network
+# is said to be down (not "update the helper"), the token is kept and tried again by itself, and once it is in, the
+# game's set loads (that game softcore: it started without it); the first unlock's answer is slow too, and it arrives
+ra_setup t66r
+ra_token
+python3 - "$T/ra.json" <<'PY'
+import json, sys
+c = json.load(open(sys.argv[1])); c["delay_first"] = {"login2": 3, "awardachievement": 3}; json.dump(c, open(sys.argv[1], "w"))
+PY
+ra_server; ra_helper
+rc=$(GENPLUS_HOST_RA_TIMEOUT=1 GENPLUS_HOST_RA_RETRY_S=2 GENPLUS_HOST_REALTIME=1 MAXFLIPS=2400 rarun "$T" "0:0;$(B_HOLD 700 760);$(QUITAT 1200)" "1207" "$T/root/roms/RA Test.md")
+expect "[ $rc = 0 ] && ! grep -q 'an older helper\|Update the helper' $T/root/logs/boot.log" "a slow server: never taken for an older helper"
+expect "[ \$(ra_req r=login2) -ge 2 ] && grep -q 'logged in as Tester' $T/root/logs/boot.log && [ -s $T/root/retroachievements/login.txt ]" "a slow server: the token login is tried again by itself and goes through"
+expect "[ \$(ra_req r=achievementsets m=$RA_HASH) = 1 ] && [ \$(ra_note 'Genesis RA Test | 0 of 4 achievements unlocked') = 1 ]" "then the game's set is loaded, in the game that was already running"
+expect "[ \$(ra_req r=awardachievement a=101) -ge 1 ] && grep -q 'Achievement 101 awarded' $T/root/logs/boot.log" "a slow answer to the unlock: tried again, the unlock arrives"
+expect "grep -q 'softcore for this game: it started without it' $T/root/logs/boot.log && [ \$(ra_req r=awardachievement a=101 h=1) = 0 ] && [ \$(ra_req r=awardachievement a=101 h=0) -ge 1 ]" "a set that came after the game started (states and cheats were allowed meanwhile): that game counts as softcore"
+expect "grep -q 'pause menu (RetroAchievements rows: yes, hardcore: on (next game))' $T/root/logs/boot.log" "and the pause menu's Hardcore row says so: On (next game)"
+ra_shot "$T/dump/flip01207.ppm" ra-12-pause-menu-next-game.png
+ra_stop
+
+# 66s: a damaged badge in the cache is never there for good: a file that isn't a PNG is fetched again; one that looks
+# like a PNG but doesn't decode is fetched again once the decoding fails
+ra_setup t66s
+ra_token
+mkdir -p "$T/root/retroachievements/badges"
+printf '\x89PNGjunk' >"$T/root/retroachievements/badges/00101.png"
+python3 - "$T/root/retroachievements/badges/00102.png" <<'PY'
+import struct, sys, zlib
+ihdr = struct.pack(">IIBBBBB", 64, 64, 8, 6, 0, 0, 0)
+chunk = struct.pack(">I", 13) + b"IHDR" + ihdr + struct.pack(">I", zlib.crc32(b"IHDR" + ihdr))
+open(sys.argv[1], "wb").write(b"\x89PNG\r\n\x1a\n" + chunk + b"\0\0\0\x10IDATnot-a-deflate-stream" + b"\0" * 8)
+PY
+ra_server; ra_helper
+rc=$(rarun "$T" "0:0;$(B_HOLD 100 130);$(QUITAT 700)" "" "$T/root/roms/RA Test.md")
+png_ok() { python3 -c "import sys; d=open(sys.argv[1],'rb').read(); sys.exit(0 if d[:8]==b'\x89PNG\r\n\x1a\n' and d[12:16]==b'IHDR' and b'IEND' in d else 1)" "$1"; }
+expect "[ $rc = 0 ] && [ \$(ra_req get=/Badge/00101.png) = 1 ] && png_ok $T/root/retroachievements/badges/00101.png && grep -q 'the cached .*00101.png is not a picture: fetched again' $T/root/logs/boot.log && ! grep -q 'badge 00101: the cached picture doesn.t decode' $T/root/logs/boot.log" "a cached badge that isn't a PNG: not used (no decoding tried), fetched again and replaced"
+expect "[ \$(ra_req r=awardachievement a=102) = 1 ] && grep -q 'badge 00102: the cached picture doesn.t decode: fetched again' $T/root/logs/boot.log && [ \$(ra_req get=/Badge/00102.png) = 1 ] && png_ok $T/root/retroachievements/badges/00102.png" "a cached badge that doesn't decode: fetched again and replaced"
+ra_stop
+
+# 66t: logged in at the start; the server lost before the game starts, so its set can't be had; the server back: the set
+# is asked for again by itself, and that game counts as softcore (states and cheats were allowed meanwhile)
+ra_setup t66t
+ra_token
+ra_server; ra_helper
+( GENPLUS_HOST_RA_RETRY_S=2 GENPLUS_HOST_REALTIME=1 MAXFLIPS=1800 rarun "$T" "0:0;300:$CROSS;302:0;$(B_HOLD 1100 1160);$(BACK_TO_LIST 1400);$(SHELFQUIT_AT 1600)" "" >"$T/rc.txt" ) &
+GAME=$!
+waitlog 'logged in as Tester'
+kill $RA_SRV 2>/dev/null; wait $RA_SRV 2>/dev/null; RA_SRV=
+waitlog 'achievements could not be loaded'
+waitcount 'set is asked for again in' 2 # (the first retry fails too, so its failure isn't said again)
+ra_server
+wait $GAME
+expect "[ \"\$(cat $T/rc.txt)\" = 0 ] && [ \$(grep -c 'the game.s set is asked for again in' $T/root/logs/boot.log) -ge 2 ] && grep -q 'its request had failed; softcore for this game' $T/root/logs/boot.log && [ \$(ra_req r=achievementsets m=$RA_HASH) = 1 ] && [ \$(ra_note 'Genesis RA Test | 0 of 4 achievements unlocked') = 1 ]" "logged in, the game's set lost to the network: asked for again by itself once the server is back"
+expect "[ \$(ra_req r=awardachievement a=101 h=0) -ge 1 ] && [ \$(ra_req r=awardachievement a=101 h=1) = 0 ] && [ \$(ra_note 'Achievements unavailable') = 1 ]" "that game counts as softcore; \"unavailable\" said once, not at each retry"
+ra_stop
+
+# 66u: no saved-token retry starts while the player types a login: the saved login failed (no server), the server is back
+# once Settings is open, the retry (8 s after the failure) falls due while the keyboard is open; the password login then
+# goes through, alone
+ra_setup t66u
+ra_token
+ra_helper
+PAD=$(printf 'frame 70\npress TRIANGLE\nframe 110\npress UP 7\nwait 30\npress CROSS\nframe 230\npress DOWN\npress CROSS\nframe 270\ntype Tester\npress OPTIONS\nframe 390\ntype %s\nframe 680\npress OPTIONS\nframe 800\npress CIRCLE\nframe 860\npress CIRCLE\nframe 900\npress OPTIONS\nframe 910\npress CROSS\n' "$RA_PASS" | python3 tests/osk_pad.py 2>/dev/null)
+( GENPLUS_HOST_RA_RETRY_S=8 GENPLUS_HOST_REALTIME=1 MAXFLIPS=1200 rarun "$T" "$PAD" "" >"$T/rc.txt" ) &
+GAME=$!
+waitlog 'Settings, RetroAchievements:'
+ra_server
+wait $GAME
+expect "[ \"\$(cat $T/rc.txt)\" = 0 ] && grep -q 'login keyboard open' $T/root/logs/boot.log && [ \$(awk '/login keyboard open/{p=1} /login keyboard closed/{p=0} p' $T/root/logs/boot.log | grep -c 'with the saved token') = 0 ]" "the login keyboard open: no saved-token login starts while the player types"
+expect "grep -q 'logging in as Tester with a password' $T/root/logs/boot.log && [ \$(ra_req r=login2 u=Tester password_ok=True) = 1 ] && grep -q 'Settings, RetroAchievements: Tester (1234 points)' $T/root/logs/boot.log && ! grep -q 'password login refused' $T/root/logs/boot.log" "then the password login goes through, alone"
+ra_stop
 fi
 
 echo
