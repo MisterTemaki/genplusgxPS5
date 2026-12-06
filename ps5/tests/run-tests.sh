@@ -2570,6 +2570,26 @@ wait
 expect "grep -q 'refused ([0-9]* rom)' $H/root/logs/boot.log && grep -q 'stopped: The host is playing another game, or another version of it.' $J/root/logs/boot.log" "another game: the host refuses it, the other is told why"
 expect "grep -q '\[netplay\] hosting: nobody else in' $H/root/logs/boot.log && ! grep -q 'epoch 1' $H/root/logs/boot.log" "... and the host's game goes on alone"
 nosan "$H"
+
+# CD audio (MD+): the MegaSD's CD audio is clocked from the sound buffers' timing, which a load resets: it comes with the
+# state, so the frames the host runs again (the other's B taps) leave the two consoles the same
+H=$(newroot t65hc); J=$(newroot t65jc)
+$ROM "$H/root/roms/mdp.md" mdplus >/dev/null
+$CD "$H/root/roms/mdp.cue" --loop >/dev/null
+cp "$H/root/roms/"mdp* "$J/root/roms/"
+NPORT=$((NPORT + 1))
+printf 'netplay_port=%d\n' $NPORT >>"$H/root/genplus-ps5.ini"
+printf 'netplay_port=%d\nnetplay_address=127.0.0.1\n' $NPORT >>"$J/root/genplus-ps5.ini"
+npstart "$H" "0:0;$(npmenu 60 'press DOWN 4
+press CROSS')$(npquit 1000)" "" "$H/root/roms/mdp.md"
+sleep 0.3
+npstart "$J" "0:0;$(npmenu 120 'press DOWN 5
+press CROSS')$(nphold 300 310 $CROSS)$(nphold 360 370 $CROSS)$(nphold 420 430 $CROSS)$(nphold 480 490 $CROSS)$(nphold 540 550 $CROSS)$(nphold 600 610 $CROSS)$(npquit 1100)" "" "$J/root/roms/mdp.md"
+wait
+rb=$(nprb $H/root/logs/boot.log)
+expect "[ \"\$(cat $H/rc.txt)\" = 0 ] && [ \"\$(cat $J/rc.txt)\" = 0 ] && grep -q 'playing: player(s) 2 to 2 here' $J/root/logs/boot.log" "an MD+ game with its CD audio: both exit 0, the other joined"
+expect "[ $rb -gt 0 ] && [ \"\$(nprs $H/root/logs/boot.log)\" = 0 ] && [ \"\$(nprs $J/root/logs/boot.log)\" = 0 ] && ! grep -q 'the game differs' $H/root/logs/boot.log" "... the host ran frames again ($rb rollback(s)) and the two never disagreed"
+nosan "$H"
 fi
 
 echo

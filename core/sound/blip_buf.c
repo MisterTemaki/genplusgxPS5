@@ -686,3 +686,16 @@ void blip_add_delta_fast( blip_t* m, unsigned time, int delta )
 	out [8] += delta2;
 }
 #endif
+
+/* PS5 port (2.3.0): the buffer's time offset (where the next clock falls), which blip_clear resets: netplay sends it
+with a state, as the Mega CD's PCM and CD audio are clocked from it (blip_clocks_needed) and a console that loads a state
+to run frames again must go on as the others do */
+unsigned long long blip_get_offset( const blip_t* m )
+{
+	return (unsigned long long) m->offset;
+}
+
+void blip_set_offset( blip_t* m, unsigned long long offset )
+{
+	m->offset = (fixed_t) offset;
+}

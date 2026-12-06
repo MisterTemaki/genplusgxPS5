@@ -643,8 +643,8 @@ does it (it is not compatible with RetroArch: only Genesis Plus GX PS5 consoles 
 - **Joining:** load the same game, pause menu, Netplay, **Host's address** (typed on the on-screen keyboard), **Join a
   game**, then Resume. The host's game comes over: every console plays it from there.
 - **Players on this console** (1-4) brings that many controllers (the signed-in users' pads). Players are numbered in the
-  order they joined, the host's first. Players 3 and 4 need the host's 4-player adapter (Settings, CONTROLS, Multitap:
-  4 Way Play or Team Player, as the game supports).
+  order they joined, the host's first. Players 3 and 4 need the host's 4-player adapter (Settings, CONTROLS, 4-player
+  adapter: 4 Way Play or Team Player, as the game supports); without it the screen says so and they have no pad.
 - Each console runs the game itself and sends only its pads. A pad that hasn't arrived yet is guessed; when the guess
   was wrong, the frames since are run again, unseen and unheard (rollback). The consoles compare the game's state about
   once a second, and the host sends it again if two ever disagree.
@@ -656,14 +656,16 @@ During a session:
 - **The host's settings apply:** the pad type (3 or 6 buttons) and the 4-player adapter. Settings that change how the
   game runs and can't change in the middle of it must be the same on every console, or the host refuses the console
   and says which: the region, the add-on, the FM chip, the sprite limit, and for a Sega CD game the BIOS and the RAM
-  cartridge.
+  cartridge. The settings the core reads (those, and the NTSC filter, the borders, the LCD and low-pass filters) stay
+  as they were when the session started: a change made during it applies when it ends.
 - **Battery saves:** every console plays with the host's battery RAM (it comes with the game's state); a console that
   joined writes no battery save during the session, and gets its own game and battery RAM back when it ends.
 - A game whose state doesn't come back exactly can't be played over the network (the app checks before a session
   starts).
 - What the core keeps from one frame to the next and leaves out of its states (the 68000's bus refresh timing and
-  prefetch, the YM2612's busy flag, the interlaced field, the pads' and the 4-player adapter's own state) comes with
-  the state too, so a console that runs frames again goes on exactly as the others. The core's states no longer hold
+  prefetch, the YM2612's busy flag, the interlaced field, the Master System's PAUSE button, the pads' and the 4-player
+  adapters' own state, and the sound buffers' timing, which the Sega CD's PCM and CD audio follow) comes with the
+  state too, so a console that runs frames again goes on as the others do. The core's states no longer hold
   the addresses of its own tables (the Z80's interrupt handler, the FM chips' tables): they change from one run of the
   app to the next, and a load sets them again.
 

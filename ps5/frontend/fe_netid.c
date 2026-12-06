@@ -4,6 +4,7 @@
 #include "fe_netid.h"
 
 #include "shared.h"
+#include "blip_buf.h"
 #include "gamepad.h"
 #include "teamplayer.h"
 
@@ -53,7 +54,14 @@ void fe_netid_game(char* out, unsigned long size)
 			const int v[3] = {cdd.toc.tracks[t].start, cdd.toc.tracks[t].end, cdd.toc.tracks[t].type};
 			toc = crc32(toc, (const Bytef*)v, sizeof(v));
 		}
-		ADD("bios=%08lx\n", (unsigned long)crc32(0L, scd.bootrom, sizeof(scd.bootrom)));
+		{
+			// the BIOS's bytes, but its H-INT vector at $70-$73, which the game and a reset write (mem68k.c, scd.c)
+			static const Bytef zero[4] = {0, 0, 0, 0};
+			uLong bios = crc32(0L, scd.bootrom, 0x70);
+			bios = crc32(bios, zero, sizeof(zero));
+			bios = crc32(bios, scd.bootrom + 0x74, sizeof(scd.bootrom) - 0x74);
+			ADD("bios=%08lx\n", (unsigned long)bios);
+		}
 		ADD("disc=%08lx:%d tracks:%d\n", (unsigned long)toc, cdd.toc.last, cdd.toc.end);
 		ADD("header=%.14s/%.48s/%04x\n", rominfo.product, rominfo.international, (unsigned)rominfo.checksum);
 		ADD("ramcart=%lu\n", scd.cartridge.id ? (unsigned long)scd.cartridge.mask + 1 : 0UL);
@@ -112,7 +120,9 @@ void fe_netid_battery_load(const unsigned char* in)
 // What the core keeps between frames and its states leave out (fe_netid.h): fixed-size fields, in this order.
 enum
 {
-	kHiddenFixed = 4 + 4 + 4 + 4 + 8 // refresh, prefetch address and data, the YM2612's busy flag, 4 flags and 4 zeros
+	kBlips = 4,
+	kHiddenFixed = 4 + 4 + 4 + 4 + 8 + kBlips * 8 // refresh, prefetch address and data, the YM2612's busy flag, 5 flags
+												// and 3 zeros, the sound buffers' time offsets
 };
 
 unsigned long fe_netid_hidden_size(void)
@@ -142,8 +152,15 @@ void fe_netid_hidden_save(unsigned char* out)
 	out[1] = interlaced;
 	out[2] = im2_flag;
 	out[3] = z80_last_fetch;
-	out[4] = out[5] = out[6] = out[7] = 0;
+	out[4] = system_pause_get(); // the Master System's PAUSE (its NMI comes on a press)
+	out[5] = out[6] = out[7] = 0;
 	out += 8;
+	for (int i = 0; i < kBlips; i++) // the Mega CD's PCM and CD audio are clocked from them (audio_reset clears them)
+	{
+		const unsigned long long offset = snd.blips[i] ? blip_get_offset(snd.blips[i]) : 0;
+		memcpy(out, &offset, 8);
+		out += 8;
+	}
 	gamepad_context_save(out);
 	teamplayer_context_save(out + gamepad_context_size());
 }
@@ -165,7 +182,16 @@ void fe_netid_hidden_load(const unsigned char* in)
 	z80_last_fetch = in[3];
 	if (interlaced != ((reg[12] & 0x02) >> 1))
 		bitmap.viewport.changed |= 2; // the mode changed in the last frame: the next one's start finds it (system.c)
+	system_pause_set(in[4]);
 	in += 8;
+	for (int i = 0; i < kBlips; i++)
+	{
+		unsigned long long offset;
+		memcpy(&offset, in, 8);
+		in += 8;
+		if (snd.blips[i])
+			blip_set_offset(snd.blips[i], offset);
+	}
 	if (im2_flag && (reg[1] & 0x04))
 	{
 		// double resolution (interlace mode 2): its drawing, as the frame that finds the mode sets it (system.c)

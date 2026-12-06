@@ -353,17 +353,19 @@ void mastertap_2_write(unsigned char data, unsigned char mask)
    that loads one to run frames again goes on as the others do */
 unsigned int gamepad_context_size(void)
 {
-  return sizeof(gamepad) + sizeof(flipflop);
+  return sizeof(gamepad) + sizeof(flipflop) + sizeof(latch);
 }
 
 void gamepad_context_save(uint8 *state)
 {
   memcpy(state, gamepad, sizeof(gamepad));
   memcpy(state + sizeof(gamepad), flipflop, sizeof(flipflop));
+  memcpy(state + sizeof(gamepad) + sizeof(flipflop), &latch, sizeof(latch));
 }
 
 void gamepad_context_load(const uint8 *state)
 {
   memcpy(gamepad, state, sizeof(gamepad));
   memcpy(flipflop, state + sizeof(gamepad), sizeof(flipflop));
+  memcpy(&latch, state + sizeof(gamepad) + sizeof(flipflop), sizeof(latch));
 }

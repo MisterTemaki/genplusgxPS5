@@ -1429,3 +1429,15 @@ void system_frame_sms(int do_skip)
   input_end_frame(mcycles_vdp);
   Z80.cycles -= mcycles_vdp;
 }
+
+/* PS5 port (2.3.0): the Master System PAUSE button's last state (its NMI comes on a press), which the core's states
+   leave out: netplay sends it with a state, so a console that loads one to run frames again goes on as the others do */
+uint8 system_pause_get(void)
+{
+  return pause_b;
+}
+
+void system_pause_set(uint8 pressed)
+{
+  pause_b = pressed;
+}

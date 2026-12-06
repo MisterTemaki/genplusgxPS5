@@ -116,5 +116,7 @@ extern void system_reset(void);
 extern void system_frame_gen(int do_skip);
 extern void system_frame_scd(int do_skip);
 extern void system_frame_sms(int do_skip);
+extern uint8 system_pause_get(void); /* PS5 port (2.3.0): see system.c */
+extern void system_pause_set(uint8 pressed);
 
 #endif /* _SYSTEM_H_ */

@@ -79,6 +79,10 @@ void blip_delete( blip_t* );
 /* Deprecated */
 typedef blip_t blip_buffer_t;
 
+/* PS5 port (2.3.0): the buffer's time offset (blip_buf.c) */
+unsigned long long blip_get_offset( const blip_t* );
+void blip_set_offset( blip_t*, unsigned long long offset );
+
 #ifdef __cplusplus
 	}
 #endif

@@ -336,6 +336,7 @@ struct NetState
 	std::vector<uint8_t> offline;
 	bool restore_failed = false; // ... and that failed: no battery save is written until the game is opened again
 	int pad_type = -1, multitap = -1; // the host's pad type and adapter, for the session (ApplyControllers)
+	bool told_tap = false;            // "players 3 and 4 need the adapter": said once a session
 	std::string error, error_arg;     // why the last session stopped or couldn't start (English, as fe_netplay.h says)
 	uint32_t event = 0;               // the session's last event shown
 	netplay::Phase phase = netplay::Phase::Off;
@@ -1100,6 +1101,14 @@ bool NetSetup(const netplay::Setup& setup)
 	g_net.multitap = std::max(0, value("tap=", 0)) % emu::kMultitapCount;
 	g.pads_applied = -1;
 	emu::ApplyControllers();
+	if ((setup.players & ~3) && g_net.multitap == 0 && !g_net.told_tap)
+	{
+		// players 3 and 4 have no port without the host's adapter: said, as the session goes on without them
+		g_net.told_tap = true;
+		const std::string shown = T("Players 3 and 4 need the host's 4-player adapter (Settings, CONTROLS).");
+		OrbisLog("[netplay] shown: %s", shown.c_str());
+		OsdShown(shown);
+	}
 	return true;
 }
 
@@ -1228,17 +1237,22 @@ void ApplySettings()
 			g.opts_changed = true;
 		}
 	};
-	set("genesis_plus_gx_region_detect", kRegions[s.region % kRegionCount].value);
-	set("genesis_plus_gx_add_on", kAddOns[s.add_on % kAddOnCount].value);
-	set("genesis_plus_gx_ym2612", kFmChips[s.fm_chip % kFmChipCount].value);
-	set("genesis_plus_gx_blargg_ntsc_filter", kNtscFilters[s.ntsc % kNtscFilterCount].value);
-	set("genesis_plus_gx_overscan", kBorders[s.borders % kBorderCount].value);
-	set("genesis_plus_gx_lcd_filter", s.gg_lcd ? "enabled" : "disabled");
-	set("genesis_plus_gx_no_sprite_limit", s.no_sprite_limit ? "enabled" : "disabled");
-	set("genesis_plus_gx_audio_filter", s.lowpass ? "low-pass" : "disabled");
-	set("genesis_plus_gx_sound_output", "stereo");
-	set("genesis_plus_gx_aspect_ratio", "auto");
-	set("genesis_plus_gx_render", "single field");
+	// 2.3.0: during a netplay session the core's settings stay as the session started (the region, the FM chip... must be
+	// the same on every console, and the identity checked them): a change applies when it ends (NetplayStop)
+	if (!g_net.armed)
+	{
+		set("genesis_plus_gx_region_detect", kRegions[s.region % kRegionCount].value);
+		set("genesis_plus_gx_add_on", kAddOns[s.add_on % kAddOnCount].value);
+		set("genesis_plus_gx_ym2612", kFmChips[s.fm_chip % kFmChipCount].value);
+		set("genesis_plus_gx_blargg_ntsc_filter", kNtscFilters[s.ntsc % kNtscFilterCount].value);
+		set("genesis_plus_gx_overscan", kBorders[s.borders % kBorderCount].value);
+		set("genesis_plus_gx_lcd_filter", s.gg_lcd ? "enabled" : "disabled");
+		set("genesis_plus_gx_no_sprite_limit", s.no_sprite_limit ? "enabled" : "disabled");
+		set("genesis_plus_gx_audio_filter", s.lowpass ? "low-pass" : "disabled");
+		set("genesis_plus_gx_sound_output", "stereo");
+		set("genesis_plus_gx_aspect_ratio", "auto");
+		set("genesis_plus_gx_render", "single field");
+	}
 	if (!s.rewind)
 		RewindClear();
 	if (g.loaded)
@@ -1879,6 +1893,8 @@ bool NetStart(bool host, const std::string& address, uint16_t port, int players)
 		return false;
 	}
 	const std::string identity = NetIdentity();
+	g_net.pad_type = g_net.multitap = -1; // the host's come with its setup (NetSetup: Host runs it at once)
+	g_net.told_tap = false;
 	const bool ok = host ? Net().Host(port, identity, players, NetSettings()) : Net().Join(address, port, identity, players);
 	if (!ok)
 	{
@@ -1894,7 +1910,6 @@ bool NetStart(bool host, const std::string& address, uint16_t port, int players)
 	g_net.host = host;
 	g_net.local = players;
 	g_net.pads = {};
-	g_net.pad_type = g_net.multitap = -1; // the host's come with its setup (NetSetup)
 	g_net.event = Net().GetStatus().event;
 	g_net.phase = Net().GetStatus().phase;
 	g_net.wait_since = 0;
@@ -1966,8 +1981,7 @@ void NetplayStop()
 	std::vector<uint8_t>().swap(g_net.offline);
 	g_net.pad_type = g_net.multitap = -1;
 	g.pads_applied = -1;
-	if (g.loaded)
-		ApplyControllers(); // this console's own pad type and adapter again
+	ApplySettings(); // this console's own settings again: the core's changed during the session, its pad type and adapter
 	fe::cheats::Suspend(false);
 	g.wait_release = true;
 	g_net.wait_since = 0;
