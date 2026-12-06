@@ -26,12 +26,16 @@ from:
 - `ps5/proto/native` builds and signs `eboot.bin`;
 - `ps5/installer` is the installer and helper payload.
 
-Everything outside `ps5/` is the original Genesis Plus GX source, unchanged, apart from this README (the original
-one is [README-Genesis-Plus-GX.md](README-Genesis-Plus-GX.md)) and two fixes in `libretro/libretro.c`'s cheats (see
-[Cheats](#cheats)). The core (`core/`, with its CD
-hardware, libchdr, Tremor and the Nuked/MAME sound chips) and its libretro port (`libretro/libretro.c`) are
-compiled as they are: all 100 of their C files build for the PS5 without a single change (two fixes to the
-libretro port's cheats aside). The frontend drives the
+Everything outside `ps5/` is the original Genesis Plus GX source, apart from this README (the original one is
+[README-Genesis-Plus-GX.md](README-Genesis-Plus-GX.md)), two fixes in `libretro/libretro.c`'s cheats (see
+[Cheats](#cheats)) and, since 2.3.0, small additions to the core for [Netplay](#netplay) (`core/state.c`,
+`core/system.c`, `core/sound/`, `core/input_hw/`): the core's states no longer hold the addresses of its own tables
+(they change from one run of the app to the next), and what the core keeps from one frame to the next but leaves out
+of its states (the 68000's bus refresh and prefetch, the YM2612's busy flag, the Master System's PAUSE button, the
+pads' and the 4-player adapters' own state, the sound buffers' timing) can be read and set again. Otherwise the core
+(`core/`, with its CD hardware, libchdr, Tremor and the Nuked/MAME sound chips) and its libretro port
+(`libretro/libretro.c`) are compiled as they are: all 100 of their C files build for the PS5 with no other change. The
+frontend drives the
 core through its libretro interface -- the most complete of its ports -- and plays the part RetroArch plays on a
 PC; the GameCube/Wii user interface (`gx/`) and the other ports are not used.
 
@@ -46,7 +50,10 @@ PC; the GameCube/Wii user interface (`gx/`) and the other ports are not used.
 > GPU build could not reach a share; 2.1.1's fix was confirmed there by CroCop86 (NFS), and 2.2 too, on his PS5:
 > games in a `.7z` and on an NFS share work. 2.2.2 ran on the PS5 where 2.2.1's shaders had stopped (4K at 59.94 Hz):
 > it left 2.2.1's cache file unread, built crt-easymode and saved a new cache, read that cache back at the next start,
-> and built 14 of the shaders, crt-guest-advanced-ntsc's 19 passes included. If the GPU fails to start, the app draws with the CPU (see [The GPU renderer](#the-gpu-renderer)). If something fails, turn
+> and built 14 of the shaders, crt-guest-advanced-ntsc's 19 passes included. 2.4.0's test build (the release ELF)
+> went through its test list on a PS5 (logging in, achievements in a Mega Drive game, hardcore mode's rules, turning
+> hardcore on and off, Sega CD and 8-bit games, netplay with hardcore on, logging out) and everything worked. If the
+> GPU fails to start, the app draws with the CPU (see [The GPU renderer](#the-gpu-renderer)). If something fails, turn
 > on Settings, SYSTEM, Debug logs, and send the logs in `/data/genplus/logs/`.
 
 ## How it works
@@ -93,8 +100,8 @@ the ELF loader, as when no helper runs; after an update from the app too). Until
 keeps running beside it, and both may download the same covers and borders in the background (2.4.0's writes its own
 temporary files, so the two don't mix up a picture). Put the 2.4.0 ELF in your autoload. See
 [RetroAchievements](#retroachievements), and its note on hardcore mode. On a PS5, 2.4.0's test build (the same ELF as
-the release) went through its test list (logging in, unlocking achievements, hardcore mode's rules, logging out) and
-everything worked.
+the release) went through its test list (logging in, achievements in a Mega Drive game, hardcore mode's rules, turning
+hardcore on and off, Sega CD and 8-bit games, netplay with hardcore on, logging out) and everything worked.
 - The helper's HTTPS client is Snes9x PS5's newer one: it never follows a redirect from HTTPS down to plain HTTP (the
   updater's trust rests on the TLS of GitHub's answer), and a chunked answer whose chunk size is near 2^64 can't make it
   read past its limit.
@@ -349,10 +356,10 @@ Drive's button names, and the shaders' names are not translated.
 
 1. **Send `GenesisPlusGXPS5.elf`** with PS5 Payload Manager, or from a PC on the same network:
    ```sh
-   nc -q0 PS5_IP 9021 < GenesisPlusGXPS5-v2.2.3.elf
+   nc -q0 PS5_IP 9021 < GenesisPlusGXPS5-v2.4.0.elf
    ```
    It installs the app in `/data/homebrew/PPSA99921/` (`eboot.bin`, `sce_module/libc.prx`, `param.json`, the
-   icon and the backgrounds), shows **"Genesis Plus GX PS5 2.2.3 installed. Open it from the Genesis Plus GX PS5
+   icon and the backgrounds), shows **"Genesis Plus GX PS5 2.4.0 installed. Open it from the Genesis Plus GX PS5
    icon on the home screen."** and stays running as the helper.
 2. **Open the Genesis Plus GX PS5 icon.** The game shelf appears and the controller works.
 3. **Copy your games** to their system's folder, over FTP for example. The app makes the folders on its first
@@ -1013,7 +1020,7 @@ screen columns, monoCRT has no beam jitter.
 
 ## The GPU renderer
 
-In the GPU build (`GenesisPlusGXPS5-v2.2.3.elf`), the game's picture is drawn by the PS5's GPU through Vulkan:
+In the GPU build (`GenesisPlusGXPS5-v2.4.0.elf`), the game's picture is drawn by the PS5's GPU through Vulkan:
 **RADV**, Mesa's driver for AMD GPUs, ported to the PS5 by [PS5_Vulkan](https://github.com/mihawk-99/PS5_Vulkan)
 and [PS5_Mesa](https://github.com/mihawk-99/PS5_Mesa) (mihawk-99), linked into the app; it already runs
 vkQuake, RetroArch's Vulkan cores and Dolphin on consoles. What changes:
