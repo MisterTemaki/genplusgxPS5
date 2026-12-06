@@ -1262,7 +1262,7 @@ for L in 1 2 3 4; do
 	$ROM "$T/root/roms/Alpha (USA).md" ntsc >/dev/null
 	key() { pad="$pad;$f:$1;$((f + 2)):0"; f=$((f + ${2:-6})); } # one press, then the next one $2 flips later
 	pad="0:0;20:$TRIANGLE;22:0"; f=30
-	for i in $(seq 1 8); do key $UP; done
+	for i in $(seq 1 9); do key $UP; done
 	key $CROSS 20; key $DOWN; key $CROSS 20; key $CROSS 20; key $CIRCLE 20
 	key $UP; key $RIGHT 20; key $CIRCLE 20; key $UP; key $CROSS 20
 	key $DOWN; key $CROSS 20; key $CIRCLE 20; key $CIRCLE 30
@@ -1657,9 +1657,9 @@ fi
 
 if want 42; then
 echo "== 42. the Network shares screen: add, change, test and remove a share with the on-screen keyboard (Settings, Network shares)"
-# tests/osk_pad.py turns the steps into a pad script (the keyboard's layout is its model). Settings is Triangle on the shelf; Up eight
-# times from Shader reaches Network shares (Back, Updates, Debug logs, Performance log, Renderer, Language, Download all borders,
-# Network shares). Every run
+# tests/osk_pad.py turns the steps into a pad script (the keyboard's layout is its model). Settings is Triangle on the shelf; Up nine
+# times from Shader reaches Network shares (Back, Updates, Debug logs, Performance log, Renderer, Language, RetroAchievements,
+# Download all borders, Network shares). Every run
 # ends: Circle twice, OPTIONS, Cross.
 net_pad() { python3 tests/osk_pad.py 2>/dev/null; }
 net_quit='press CIRCLE 2
@@ -1672,7 +1672,7 @@ mkdir -p "$T/share"
 PAD=$(net_pad <<STEPS
 frame 40
 press TRIANGLE
-press UP 8
+press UP 9
 press CROSS
 press CROSS
 field 10.0.0.5
@@ -1705,7 +1705,7 @@ printf '# my shares\nsmb://old/x   # my note\nnfs://nas/export/sega\n' >"$T/root
 PAD=$(net_pad <<STEPS
 frame 40
 press TRIANGLE
-press UP 8
+press UP 9
 press CROSS
 press CROSS
 press DOWN 3
@@ -1738,7 +1738,7 @@ T=$(newroot t42c)
 PAD=$(net_pad <<STEPS
 frame 40
 press TRIANGLE
-press UP 8
+press UP 9
 press CROSS
 press CROSS
 press DOWN 10
@@ -2225,7 +2225,7 @@ $ROM "$T/root/roms/Sonic the Hedgehog 2.md" ntsc >/dev/null
 printf 'border=1\nborder_download=0\n' >>"$T/root/genplus-ps5.ini"
 rc=$(run "$T" "0:0;$(QUITAT 60)" "" "$T/root/roms/Sonic the Hedgehog 2.md")
 expect "[ $rc = 0 ] && ! grep -q 'asking the helper' $T/root/logs/boot.log && [ ! -e $T/root/borders/priority.txt ] && grep -q '^border_download=0$' $T/root/genplus-ps5.ini" "border_download=0: the helper is not asked (and the setting is kept)"
-# Settings > Download all borders (LIBRARY, below Download covers: Up seven times from the top wraps to it), in Spanish: two ROMs of one
+# Settings > Download all borders (LIBRARY, below Download covers: Up eight times from the top wraps to it), in Spanish: two ROMs of one
 # game, a Japanese translation, a Game Gear game and one without a border
 T=$(newroot t63c)
 $ROM "$T/root/roms/Sonic The Hedgehog 2 (World).md" ntsc >/dev/null
@@ -2235,7 +2235,7 @@ $ROM "$T/root/roms/Sonic The Hedgehog (Japan, USA) (En).gg" >/dev/null
 $ROM "$T/root/roms/Totally Unknown Homebrew.md" ntsc >/dev/null
 echo "language=1" >>"$T/root/genplus-ps5.ini"
 pad="0:0;30:$TRIANGLE;32:0"; t=40
-for i in 1 2 3 4 5 6 7; do pad="$pad;$t:$UP;$((t + 2)):0"; t=$((t + 6)); done
+for i in 1 2 3 4 5 6 7 8; do pad="$pad;$t:$UP;$((t + 2)):0"; t=$((t + 6)); done
 export GENPLUS_BORDER_URL="http://127.0.0.1:$PORT/GameBezels/"
 rc=$(GENPLUS_HOST_I18N_MISSING=$T/missing.txt run "$T" "$pad;$t:$CROSS;$((t + 2)):0;$((t + 30)):$CIRCLE;$((t + 32)):0;$((t + 40)):$OPTIONS;$((t + 42)):0;$((t + 50)):$CROSS;$((t + 52)):0" "")
 unset GENPLUS_BORDER_URL
@@ -2785,7 +2785,7 @@ secret_cheat() { mkdir -p "$T/root/cheats/MegaDrive" && N=0 && { echo "cheats = 
 ra_setup t66f
 ra_token
 ra_server; ra_helper
-( GENPLUS_HOST_REALTIME=1 MAXFLIPS=2000 rarun "$T" "0:0;60:$L2UP;62:0;90:$L2DOWN;92:0;$(L2R2HOLD 120 160);$(PAUSE_DOWN 600 7);660:$CROSS;662:0;680:$UP;682:0;684:$UP;686:0;688:$UP;690:0;694:$UP;696:0;700:$UP;702:0;710:$CROSS;712:0;720:$CIRCLE;722:0;$(QUITAT 800)" "" "$T/root/roms/RA Test.md" >"$T/rc.txt" ) &
+( GENPLUS_HOST_REALTIME=1 MAXFLIPS=2000 rarun "$T" "0:0;60:$L2UP;62:0;90:$L2DOWN;92:0;$(L2R2HOLD 120 160);$(QUITAT 800)" "" "$T/root/roms/RA Test.md" >"$T/rc.txt" ) &
 GAME=$!
 waitlog 'achievements loaded'
 waitlog '\[emu\] frame'
@@ -2795,9 +2795,18 @@ expect "[ \"\$(cat $T/rc.txt)\" = 0 ] && grep -q 'hardcore mode: cheats off' $T/
 expect "[ \$(ra_req r=awardachievement a=104) = 0 ] && ! grep -q 'reloaded: 1 cheats' $T/root/logs/boot.log" "hardcore: a cheat added while the game runs (\$FF0013 = \$42) never reaches it: Secret room stays locked"
 expect "grep -q 'save state 1: ok' $T/root/logs/boot.log && grep -q 'load state 1: refused, hardcore mode' $T/root/logs/boot.log && grep -q '\[osd\] Hardcore mode: loading states is off' $T/root/logs/boot.log" "hardcore: saving a state works, L2 + Down loads nothing and says why"
 expect "grep -q '\[osd\] Hardcore mode: rewind is off' $T/root/logs/boot.log && ! grep -q 'rewind on' $T/root/logs/boot.log" "hardcore: L2 + R2 doesn't rewind, and says why"
-expect "grep -q '\[menu\] Hardcore mode: cheats are off' $T/root/logs/boot.log && grep -q '\[menu\] Hardcore mode: loading states is off' $T/root/logs/boot.log && ! grep -q 'load state 1 (\|load state 1: ok' $T/root/logs/boot.log" "hardcore: the pause menu's Cheat manager and Load state say so, and nothing loads"
 expect "[ -s '$T/root/states/MegaDrive/RA Test.state1.ra' ]" "a state saved with RetroAchievements' progress beside it (.ra)"
 nosan "$T"
+ra_stop
+# ... and the pause menu (not in real time: its presses are a frame apart): a state saved, then Cheat manager (Down
+# seven times) and Load state (Up five times) say why they are off, and nothing loads
+ra_setup t66fm
+ra_token
+ra_server; ra_helper
+rc=$(rarun "$T" "0:0;60:$L2UP;62:0;$(PAUSE_DOWN 200 7);260:$CROSS;262:0;280:$UP;282:0;284:$UP;286:0;288:$UP;290:0;292:$UP;294:0;296:$UP;298:0;310:$CROSS;312:0;330:$CIRCLE;332:0;$(QUITAT 400)" "270,320" "$T/root/roms/RA Test.md")
+expect "[ $rc = 0 ] && grep -q 'save state 1: ok' $T/root/logs/boot.log && grep -q '\[menu\] Hardcore mode: cheats are off' $T/root/logs/boot.log && grep -q '\[menu\] Hardcore mode: loading states is off' $T/root/logs/boot.log && ! grep -q 'load state 1 (\|load state 1: ok' $T/root/logs/boot.log" "hardcore: the pause menu's Cheat manager and Load state say so, and nothing loads"
+nosan "$T"
+ra_shot "$T/dump/flip00320.ppm" ra-14-pause-load-refused.png
 ra_stop
 # the same in softcore: the cheat reaches the game (Secret room unlocked, as softcore), states load, rewind works
 ra_setup t66f2
@@ -2855,7 +2864,7 @@ wait $GAME
 expect "[ \"\$(cat $T/rc.txt)\" = 0 ] && [ \$(ra_req r=awardachievement a=101) = 1 ] && grep -q 'Back online: the unlocks were sent' $T/root/logs/boot.log" "the server back: the unlock sent once, and said so"
 ra_stop
 
-# 66h: an older helper (2.3.0's: it doesn't know the request): said plainly, the game plays
+# 66h: a helper on the app's port that doesn't know the request (an older build's): said plainly, the game plays
 ra_setup t66h
 ra_token
 python3 - "$GENPLUS_HELPER_PORT" <<'PY' &
@@ -3005,7 +3014,7 @@ ra_shot "$SHELF66" ra-11-shelf-notification.png
 rm -f "$T"/dump/*.ppm
 ra_stop
 # 66v: the notifications over the GPU's picture (the surface laid over it, premultiplied): the same boxes, the game under
-# them; the badge drawn in its box
+# them
 ra_setup t66v
 ra_token
 ra_server; ra_helper
@@ -3074,8 +3083,8 @@ PY
 expect "[ \"$CUT\" = '-1 the request was cut short' ]" "a body cut short: answered (kRaNetwork, \"the request was cut short\"), not just closed (got: $CUT)"
 ra_stop
 
-# 66p: the app started with an older helper; the player sends the 2.4.0 payload while it runs: the saved token is tried
-# again by itself (on the shelf) and goes through
+# 66p: the app started with a helper on its port that doesn't know the request (an older build's); the player sends the
+# 2.4.0 payload while it runs: the saved token is tried again by itself (on the shelf) and goes through
 ra_setup t66p
 ra_token
 python3 -c "$OLD_HELPER_PY" "$GENPLUS_HELPER_PORT" &
