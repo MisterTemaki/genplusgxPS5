@@ -35,9 +35,9 @@ libretro port's cheats aside). The frontend drives the
 core through its libretro interface -- the most complete of its ports -- and plays the part RetroArch plays on a
 PC; the GameCube/Wii user interface (`gx/`) and the other ports are not used.
 
-> **Status (2.3.0):** builds with the ps5-payload-dev SDK into a signed native app, in two builds: **GPU** (RADV,
+> **Status (2.4.0):** builds with the ps5-payload-dev SDK into a signed native app, in two builds: **GPU** (RADV,
 > Mesa's Vulkan driver for AMD GPUs, ported to the PS5 by [PS5_Vulkan](https://github.com/mihawk-99/PS5_Vulkan),
-> linked into the app) and **CPU-only**. It passes 725 host tests, which run the same code (the core, the
+> linked into the app) and **CPU-only**. It passes 829 host tests, which run the same code (the core, the
 > frontend, the GPU renderer, every built-in slang shader, the shelf on the GPU) on Linux with the PS5 calls
 > simulated and the GPU renderer on a software Vulkan driver (lavapipe). **1.9 has run on a PS5** (a user's
 > console, 4K at 59.94 Hz): the GPU renderer started, the 26 built-in shaders loaded, crt-easymode took 0.6 ms of
@@ -97,7 +97,7 @@ temporary files, so the two don't mix up a picture). Put the 2.4.0 ELF in your a
   updater's trust rests on the TLS of GitHub's answer), and a chunked answer whose chunk size is near 2^64 can't make it
   read past its limit.
 - The messages shown over the game are written to `boot.log` too (`[osd]` lines, with Debug logs on).
-- NNN host tests, a new group for RetroAchievements among them.
+- 829 host tests, a new group for RetroAchievements among them.
 
 **2.3.0:** **Netplay**: up to four players on up to four PS5 consoles, as Snes9x PS5 2.12 has it (its rollback
 engine, the same author's, MIT): one console hosts, the others join it by IP address and port, and rollback keeps the

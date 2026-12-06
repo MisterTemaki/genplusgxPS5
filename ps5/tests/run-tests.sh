@@ -2803,7 +2803,7 @@ ra_stop
 ra_setup t66fm
 ra_token
 ra_server; ra_helper
-rc=$(rarun "$T" "0:0;60:$L2UP;62:0;$(PAUSE_DOWN 200 7);260:$CROSS;262:0;280:$UP;282:0;284:$UP;286:0;288:$UP;290:0;292:$UP;294:0;296:$UP;298:0;310:$CROSS;312:0;330:$CIRCLE;332:0;$(QUITAT 400)" "270,320" "$T/root/roms/RA Test.md")
+rc=$(rarun "$T" "0:0;60:$L2UP;62:0;$(PAUSE_DOWN 200 7);260:$CROSS;262:0;280:$UP;282:0;284:$UP;286:0;288:$UP;290:0;292:$UP;294:0;296:$UP;298:0;310:$CROSS;312:0;330:$CIRCLE;332:0;$(QUITAT 400)" "320" "$T/root/roms/RA Test.md")
 expect "[ $rc = 0 ] && grep -q 'save state 1: ok' $T/root/logs/boot.log && grep -q '\[menu\] Hardcore mode: cheats are off' $T/root/logs/boot.log && grep -q '\[menu\] Hardcore mode: loading states is off' $T/root/logs/boot.log && ! grep -q 'load state 1 (\|load state 1: ok' $T/root/logs/boot.log" "hardcore: the pause menu's Cheat manager and Load state say so, and nothing loads"
 nosan "$T"
 ra_shot "$T/dump/flip00320.ppm" ra-14-pause-load-refused.png
