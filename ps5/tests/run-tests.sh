@@ -2473,7 +2473,7 @@ JPAD="0:0;$(npmenu 60 'press DOWN 2
 field 127.0.0.1
 press DOWN 4
 press CROSS')$(nphold 520 530 $CROSS)$(nphold 560 570 $CROSS)$(nphold 600 700 $CROSS)$(nphold 720 730 $CROSS)$(nphold 740 750 $CROSS);760:$L3R3;762:0;860:$CIRCLE;862:0$(npquit 1500)"
-npstart "$H" "$HPAD" "450,620,640,660,680,700,720,740,760,780,800,820,840,860,900,940" "$H/root/roms/np.md"
+npstart "$H" "$HPAD" "410,430,450,470,490,620,640,660,680,700,720,740,760,780,800,820,840,860,900,940" "$H/root/roms/np.md"
 sleep 0.3
 npstart "$J" "$JPAD" "300,320,340,360,380,400,420,440,460,480,500,520,540,560,650" "$J/root/roms/np.md" GENPLUS_HOST_I18N_MISSING="$J/missing.txt"
 wait
@@ -2481,7 +2481,7 @@ expect "[ \"\$(cat $H/rc.txt)\" = 0 ] && [ \"\$(cat $J/rc.txt)\" = 0 ]" "two con
 expect "grep -q '\[netplay\] hosting on TCP $NPORT' $H/root/logs/boot.log && grep -q '\[netplay\] playing: player(s) 1 to 1 here' $H/root/logs/boot.log" "the host hosts from the pause menu's Netplay screen"
 expect "grep -q 'netplay_address=127.0.0.1' $J/root/genplus-ps5.ini && grep -q '\[netplay\] joining 127.0.0.1 on TCP $NPORT' $J/root/logs/boot.log && grep -q '\[netplay\] playing: player(s) 2 to 2 here' $J/root/logs/boot.log" "the other types the host's address on the keyboard and joins as player 2"
 expect "grep -q 'epoch 1: the host.s state loaded' $J/root/logs/boot.log" "... and gets the host's game"
-expect "$CHECK $H/dump/flip00450.ppm 960 540 red >/dev/null && npcolour $J red 300 320 340 360 380 400 420 440 460 480 500 520 540 560" "player 1's B (the host's pad): red on both consoles"
+expect "npcolour $H red 410 430 450 470 490 && npcolour $J red 300 320 340 360 380 400 420 440 460 480 500 520 540 560" "player 1's B (the host's pad): red on both consoles"
 expect "npcolour $H green 620 640 660 680 700 720 740 760 780 800 820 840 && $CHECK $J/dump/flip00650.ppm 960 540 green >/dev/null" "player 2's B (the other console's pad): green on both"
 box=no
 for f in 00860 00900 00940; do $CHECK $H/dump/flip$f.ppm 960 965 26 24 48 >/dev/null 2>&1 && box=yes; done
