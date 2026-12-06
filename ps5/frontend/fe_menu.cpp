@@ -438,9 +438,10 @@ Row SettingRowFor(int s)
 				return {"Rewind (hold L2 + R2)", "Off (hardcore mode)"};
 			return {"Rewind (hold L2 + R2)", OnOff(c.rewind)};
 		case S_REGION:
-			// 2.4.0: Europe (PAL) is not allowed in hardcore: the game runs as Auto (emu::RegionPalRefused)
+			// 2.4.0: Europe (PAL) is not allowed in hardcore: the game runs as Auto until it is loaded again
+			// (emu::RegionPalRefused), whether hardcore still applies or not
 			if (emu::RegionPalRefused())
-				return {"Console region", "Auto (hardcore mode)"};
+				return {"Console region", ra::HardcoreActive() ? "Auto (hardcore mode)" : "Auto (until the game is loaded again)"};
 			return {"Console region", emu::kRegions[c.region % emu::kRegionCount].name};
 		case S_SPRITES: return {"Remove the sprite limit", OnOff(c.no_sprite_limit)};
 		case S_ADDON: return {"CD add-on (MD+ / MSU-MD)", emu::kAddOns[c.add_on % emu::kAddOnCount].name};
@@ -1130,6 +1131,11 @@ PauseAction PauseMenu()
 				v = T("Connecting...");
 			all[I_NETPLAY] = {"Netplay", v};
 			all[I_NETPLAY].raw_value = true;
+			if (hardcore && !net)
+			{
+				// 2.4.0: refused while hardcore applies (the Netplay screen says why, and how to turn it off)
+				all[I_NETPLAY] = {"Netplay", "Off in hardcore mode", false};
+			}
 		}
 		all[I_RESET] = {"Reset", net_guest ? "The host's only, during netplay" : "", !net_guest};
 		all[I_POWER] = {"Power cycle", net ? "Off during netplay" : "", !net};
@@ -1212,12 +1218,12 @@ PauseAction PauseMenu()
 			// 2.4.0: on resets the game (RetroAchievements' rule: hardcore can't start in the middle of a game); off is
 			// allowed at any time. Refused during netplay, or with the region forced to Europe (PAL) (SetHardcore says why).
 			const bool on = !ra::HardcoreSetting();
-			const bool resets = on && ra::GameHasSet();
+			bool reset = false;
 			std::string refused;
-			if (!ra::SetHardcore(on, &refused))
+			if (!ra::SetHardcore(on, &refused, &reset))
 				toast = refused;
 			else
-				toast = on ? (resets ? "Hardcore mode on: the game was reset." : "Hardcore mode on.") : "Hardcore mode off.";
+				toast = on ? (reset ? "Hardcore mode on: the game was reset." : "Hardcore mode on.") : "Hardcore mode off.";
 			toast_until = Now() + 3.0;
 		}
 		else if (n.ok)
@@ -1236,6 +1242,7 @@ PauseAction PauseMenu()
 					{
 						toast = net_guest ? "Netplay: only the host can load a state" : "Hardcore mode: loading states is off";
 						toast_until = Now() + 2.5;
+						OrbisLog("[menu] %s", toast.c_str());
 						break;
 					}
 					if (sel_id == I_LOAD ? emu::LoadState(cfg.state_slot) : emu::LoadPreviousState(cfg.state_slot))
@@ -1253,6 +1260,7 @@ PauseAction PauseMenu()
 					{
 						toast = emu::NetplayActive() ? "Netplay: cheats are off" : "Hardcore mode: cheats are off";
 						toast_until = Now() + 2.5;
+						OrbisLog("[menu] %s", toast.c_str());
 						break;
 					}
 					CheatMenu();

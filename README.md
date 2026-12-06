@@ -63,8 +63,8 @@ icon, and the payload you send is its installer:
 When it opens, the app asks the helper to let it out of its sandbox; without that an app sees neither `/data`
 nor USB drives. The request is the one PS5SX2 makes:
 
-- **Who is asked, in order:** the Genesis Plus GX helper (127.0.0.1:9088 since 1.7; 1.6's used 9084; older helpers used 9077 up to 1.4 and
-  9081 in 1.5, and are left alone), then etaHEN (9028) and the daemon on port 9069.
+- **Who is asked, in order:** the Genesis Plus GX helper (127.0.0.1:9097 since 2.4.0; 1.7 to 2.3.0's used 9088, 1.6's
+  9084, 1.5's 9081 and older ones 9077, and are left alone), then etaHEN (9028) and the daemon on port 9069.
 - **If nobody answers:** the app carries a copy of the helper (`GenesisPlusGXPS5-helper.elf`), sends it to the ELF
   loader (127.0.0.1:9021) and asks again. So the icon keeps working after a reboot, as long as the ELF loader
   runs.
@@ -87,8 +87,9 @@ recognised the way RetroArch recognises them (a cartridge by its ROM file, a Seg
 memory is read the way RetroArch reads it from Genesis Plus GX, so the sets made with it work the same; achievements
 unlock as you play, with small notifications over the game, leaderboards, rich presence and an Achievements list in the
 pause menu. Hardcore mode is on by default (no loading of states, no cheats, no rewind, no netplay, no Europe (PAL)
-region). Without an account nothing changes and nothing is sent. **Send the 2.4.0 payload once**
-(`GenesisPlusGXPS5-v2.4.0.elf`): the helper makes the requests, and an older helper doesn't know them. See
+region). Without an account nothing changes and nothing is sent. The helper makes the requests: **2.4.0's helper
+listens on a new port, 9097**, so an older one still running (on 9088) is left alone and the app starts its own (through
+the ELF loader, as when no helper runs; after an update from the app too). Put the 2.4.0 ELF in your autoload. See
 [RetroAchievements](#retroachievements), and its note on hardcore mode.
 - The helper's HTTPS client is Snes9x PS5's newer one: it never follows a redirect from HTTPS down to plain HTTP (the
   updater's trust rests on the TLS of GitHub's answer), and a chunked answer whose chunk size is near 2^64 can't make it
@@ -318,7 +319,9 @@ From 1.7 on, the app updates itself from this repository's GitHub releases, as
 - Only `/data/homebrew/PPSA99921/` changes. Games, saves and settings (`/data/genplus/`) aren't touched.
 - **Your autoload:** the app updated this way is newer than the ELF in your autoload. The older ELF sees that and
   leaves the app alone (its notification says so), and its helper still serves the newer app. Put the new ELF in
-  your autoload when you can: a new version may come with a new helper.
+  your autoload when you can: a new version may come with a new helper. 2.4.0's helper listens on a new port (9097):
+  updated from 2.3.0 or older, the app starts its own helper through the ELF loader, as it does when no helper runs,
+  and the older one (on 9088) is left alone until the console restarts.
 
 For a release, `make dist` builds the zip (`build/dist/GenesisPlusGXPS5-v<version>-PPSA99921.zip`, the app
 folder stored without compression, with its manifest). Attach it to the GitHub release, tagged `v<version>`,
@@ -639,11 +642,11 @@ unless the settings choose one.
 
 | Combination | Does |
 |---|---|
-| L3 + R3 | pause menu: save / load state, load the previous state, slot, settings, settings for this game, cheat manager, [Netplay](#netplay), reset, power cycle, back to the list, quit |
-| L2 + Up / Down | save / load the state in the current slot |
+| L3 + R3 | pause menu: save / load state, load the previous state, slot, settings, settings for this game, cheat manager, with a RetroAchievements account the game's achievements and hardcore mode, [Netplay](#netplay), reset, power cycle, back to the list, quit (in hardcore mode, pausing many times in a row is limited: see [RetroAchievements](#retroachievements)) |
+| L2 + Up / Down | save / load the state in the current slot (no load in hardcore mode) |
 | L2 + Left / Right | change slot (1-10) |
 | hold R2 | fast forward (speed in the settings) |
-| hold L2 + R2 | rewind |
+| hold L2 + R2 | rewind (off in hardcore mode) |
 
 Two players: player 2 is the second signed-in user's controller. With a 4-player adapter (Settings, CONTROLS),
 up to four: players 2 to 4 are the other signed-in users. The light bar shows the player.
@@ -669,7 +672,8 @@ through its `rc_client` interface, as Snes9x PS5 2.11 does (this is its code, th
    try was less than 5 s before (so the game is a normal session, hardcore included, when the login goes through).
 5. **Log out** on the same screen deletes the saved login.
 
-Without an account nothing changes: the menus are 2.3.0's, and the app sends nothing to RetroAchievements.
+Without an account nothing changes but the Settings row: the pause menu is 2.3.0's, and the app sends nothing to
+RetroAchievements.
 
 **Playing**
 
@@ -699,9 +703,11 @@ Without an account nothing changes: the menus are 2.3.0's, and the app sends not
 - Hardcore unlocks count double on RetroAchievements and are the ones its leaderboards use. In hardcore, as
   RetroAchievements requires: **no state can be loaded** (saving one still works), **no cheats** (the cheats stay in
   their file and the list, but none reaches the game; the cheat manager is closed), **no rewind**, and **no netplay**.
-  The pause menu shows those rows greyed with *Off in hardcore mode*. **The region can't be Europe (PAL)**
+  The pause menu shows its Load state, Cheat manager and Netplay rows greyed with *Off in hardcore mode*, and Settings
+  shows Rewind *Off (hardcore mode)*. **The region can't be Europe (PAL)**
   (RetroAchievements forbids it for Genesis Plus GX in hardcore): with an account and hardcore on, a game whose region
-  is set to Europe (PAL) runs as Auto (Settings shows *Auto (hardcore mode)*; the setting itself is kept); a game
+  is set to Europe (PAL) runs as Auto until it is loaded again (Settings shows *Auto (hardcore mode)*, or *Auto (until
+  the game is loaded again)* once hardcore no longer applies; the setting itself is kept); a game
   started with Europe (PAL) and hardcore off can't switch to hardcore until another region is chosen (the pause menu
   says so). Pausing many times in a row is limited, as RetroAchievements' library asks (pausing over and over would be
   a slow motion): "you can pause again in N s".
@@ -736,16 +742,17 @@ Without an account nothing changes: the menus are 2.3.0's, and the app sends not
   *Back online*. A slow answer (no answer within a minute) counts the same way: it is tried again. rcheevos keeps such
   unlocks in memory only: one still waiting when the app closes is lost (the achievement unlocks again the next time
   its conditions are met).
-- **An older helper** (2.3.0's or earlier, still running from your autoload): it doesn't know these requests, and the
-  app says so: "Update the helper: send the GenesisPlusGXPS5-v2.4.0.elf payload." Put the current ELF in your autoload.
-  If you send it while the app runs, the login is tried again by itself (as above): no need to restart the app.
+- **The helper:** 2.4.0's listens on its own port (9097), so an older one (2.3.0's or earlier, on 9088, still running
+  from your autoload) is left alone and the app starts its own through the ELF loader. If no helper can be started (no
+  ELF loader), the app says so: "No helper running: send the GenesisPlusGXPS5-v2.4.0.elf payload." If you send it while
+  the app runs, the login is tried again by itself (as above): no need to restart the app.
 
 **Tests:** the whole chain on Linux, the real helper in front of a local stand-in of RetroAchievements' server that
 answers in the format rcheevos's own tests record (login with a password and with the token, a wrong password, an
 expired token, the game's set, unlocks from the game's 68000 RAM and battery RAM, a leaderboard, rich presence, mastery,
 hardcore's rules, the region, netplay refused, no network, the server lost and back, an older helper, the logs), the
-hash of plain, zipped and 7-Zip ROMs of each cartridge system, and a Sega CD disc as a `.cue` and a `.chd` (its hash,
-and its memory through the core's memory map).
+hash of a Mega Drive ROM plain, zipped and in a `.7z`, of a Master System and a Game Gear ROM, and of a Sega CD disc as
+a `.cue` and a `.chd` (with its memory through the core's memory map).
 
 ## Netplay
 

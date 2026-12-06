@@ -24,8 +24,10 @@ namespace jailbreak
 // Genesis Plus GX PS5's helper (GENPLUS_HELPER_PORT on the host). Up to 1.4 the helper listened on 9077, 1.5's
 // (the first to download the covers) on 9081; 1.6's, with its own HTTPS, listens on 9084, so an older helper still
 // running (until the console restarts) is left alone and the app starts its own. 1.7 moved the app to a new title
-// ID (PPSA99921): 1.6's helper only lets PPSA99011 out, so 1.7's listens on 9088.
-constexpr int kHelperPort = 9088;
+// ID (PPSA99921): 1.6's helper only lets PPSA99011 out, so 1.7's listens on 9088. 2.4.0's makes the app's
+// RetroAchievements requests, which 1.7 to 2.3.0's helpers don't know: it listens on 9097, so one of those still
+// running is left alone and the app starts its own (9089 to 9096 are the other ports' helpers).
+constexpr int kHelperPort = 9097;
 // the ELF loader the helper is sent to when it isn't running (GENPLUS_ELFLDR_PORT on the host)
 constexpr int kElfLoaderPort = 9021;
 

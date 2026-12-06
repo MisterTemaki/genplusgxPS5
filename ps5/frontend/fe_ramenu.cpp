@@ -99,14 +99,30 @@ void RetroAchievementsMenu()
 			y += 56;
 		}
 		const char* lines[] = {
-			T("Hardcore mode: no loading of states, no cheats and no rewind while a game has achievements; turning it on resets the game."),
+			T("Hardcore mode: no loading of states, cheats, rewind or netplay, and no Europe (PAL) region, while a game has achievements; turning it on resets the game."),
 			T("Your password is sent once, through the helper, and never stored: only the server's token is kept,"),
 			T("in /data/genplus/retroachievements/login.txt. Log out deletes it."),
 		};
 		for (const char* l : lines)
 		{
-			DrawText(160, y, FitText(l, 2, W - 320).c_str(), 2, kDim);
-			y += 36;
+			// a long (translated) line goes on over the next one, word by word
+			std::string rest = l;
+			while (!rest.empty())
+			{
+				std::string line = rest;
+				size_t cut = rest.size();
+				while (TextWidth(line.c_str(), 2) > W - 320)
+				{
+					const size_t sp = rest.rfind(' ', cut - 1);
+					if (sp == std::string::npos || sp == 0)
+						break;
+					cut = sp;
+					line = rest.substr(0, cut);
+				}
+				DrawText(160, y, FitText(line, 2, W - 320).c_str(), 2, kDim);
+				y += 36;
+				rest = cut < rest.size() ? rest.substr(cut + 1) : std::string();
+			}
 		}
 		Footer((std::string(icon::Cross) + " " + T("Select") + "     " + icon::DpadLeftRight + " " + T("Adjust") + "     " +
 			icon::Circle + " " + T("Back")).c_str());

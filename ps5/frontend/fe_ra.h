@@ -10,8 +10,8 @@
 //     frame, rc_client_idle about once a second while the game is paused. The game's memory is read as RetroArch reads
 //     it from Genesis Plus GX (rcheevos's rc_libretro.c, with the memory map the core gives: the Sega CD's PRG-RAM too).
 //   - Notifications are small boxes drawn over the picture (DrawOverlay): they never pause or block the game.
-//   - Hardcore mode (on by default, as RetroAchievements asks): loading states, cheats, rewind and netplay are off (and
-//     the menus grey them), the region can't be forced to Europe (PAL) (RetroAchievements forbids it for Genesis Plus GX:
+//   - Hardcore mode (on by default, as RetroAchievements asks): loading states, cheats, rewind and netplay are off (the
+//     pause menu greys its rows, Settings says so for rewind), the region can't be forced to Europe (PAL) (RetroAchievements forbids it for Genesis Plus GX:
 //     rc_libretro.c), and the pause menu follows rc_client_can_pause. Turning it on in a game resets the game; off is
 //     allowed at any time. Fast forward stays (RetroAchievements allows it); the port has no slow motion or frame advance.
 //   - Network: every request goes through the helper (fe_ranet.h): the app's own HTTPS fails out of its sandbox.
@@ -68,9 +68,9 @@ void Logout();
 // ---- hardcore mode
 bool HardcoreSetting();
 // The setting. On in a game whose achievements are loaded (or loading): the game is reset, as RetroAchievements requires.
-// false (and `refused` says why, translated) when it can't be turned on in this game (emu::HardcoreRefusal: the region
-// forced to Europe (PAL)).
-bool SetHardcore(bool on, std::string* refused = nullptr);
+// false (and `refused` says why, translated) when it can't be turned on now (emu::HardcoreRefusal: netplay, the region
+// forced to Europe (PAL)). `reset` (when given): the game was reset (the pause menu says so).
+bool SetHardcore(bool on, std::string* refused = nullptr, bool* reset = nullptr);
 // The restrictions apply now: hardcore on, an account, and a game whose achievements are loaded or still loading.
 bool HardcoreActive();
 // The running game is softcore although the setting is on (its set came only after it started: a login that went

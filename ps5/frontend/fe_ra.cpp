@@ -916,8 +916,10 @@ bool HardcoreSetting()
 	return fe::Config().ra_hardcore;
 }
 
-bool SetHardcore(bool on, std::string* refused)
+bool SetHardcore(bool on, std::string* refused, bool* reset)
 {
+	if (reset)
+		*reset = false;
 	// a game running with its region forced to Europe (PAL) can't become a hardcore session (RetroAchievements forbids
 	// that region for Genesis Plus GX in hardcore), nor one played over the network: emu::HardcoreRefusal says so
 	const std::string why = on && g.game_open ? emu::HardcoreRefusal() : std::string();
@@ -943,8 +945,11 @@ bool SetHardcore(bool on, std::string* refused)
 		OrbisLog("[ra] hardcore on while the set loads: the game is reset");
 		emu::HardcoreChanged();
 		emu::Reset();
+		g.reset_seen = true;
 	}
 	emu::HardcoreChanged();
+	if (reset)
+		*reset = on && g.reset_seen; // (rc_client's reset event comes during rc_client_set_hardcore_enabled)
 	return true;
 }
 

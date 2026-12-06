@@ -328,6 +328,7 @@ struct State
 	retro_memory_map mmap = {};
 	bool no_pal = false;
 	bool rewind_was = false; // rewinding the frame before (when it stops, the achievements start over from there)
+	bool rewound = false;    // ... and that rewind went back at least one snapshot
 };
 State g;
 
@@ -1492,7 +1493,7 @@ bool LoadGame(const std::string& path, std::string* error)
 	fe::border::Select(path, BorderShape(), &g.system);
 	// 2.4.0: RetroAchievements: the game's hash (a cartridge's file is read again, so before realtime too), then its set
 	// is asked for in the background; with hardcore the cheats are taken out before the first frame
-	g.rewind_was = false;
+	g.rewind_was = g.rewound = false;
 	ra::GameStarted(path, g.rom.empty() ? nullptr : &g.rom);
 	HardcoreChanged();
 	// from here nothing on this thread waits for a share: a Sega CD disc on one streams through netfs's cache
@@ -2317,10 +2318,14 @@ FrameResult RunFrame()
 		Osd("Hardcore mode: rewind is off");
 	if (!rewind_allowed && !g.rewind.empty() && !g_net.armed)
 		RewindClear(); // 2.4.0: hardcore came: what was kept is let go (netplay clears it when it starts)
-	// 2.4.0: a rewind that stops: the achievements start over from where it left the game (no progress from frames run
-	// again)
+	// 2.4.0: a rewind that went back and stops: the achievements start over from where it left the game (no progress
+	// from frames run again)
 	if (g.rewind_was && !g.rewinding)
-		ra::OnReset();
+	{
+		if (g.rewound)
+			ra::OnReset();
+		g.rewound = false;
+	}
 	g.rewind_was = g.rewinding;
 	const bool want_turbo = r2 && !l2 && !g_net.armed; // 2.3.0: every console runs at the same pace
 	if (want_turbo != g.turbo)
@@ -2360,17 +2365,23 @@ FrameResult RunFrame()
 	}
 	else if (g.rewinding)
 	{
+		bool back = false;
 		if (!g.rewind.empty())
 		{
 			const std::vector<uint8_t>& s = g.rewind.back();
 			retro_unserialize(s.data(), s.size());
 			g.rewind_bytes -= s.size();
 			g.rewind.pop_back();
+			back = true;
+			g.rewound = true;
 		}
 		g.mute = true;
 		retro_run();
 		g.mute = false;
 		g.in.clear();
+		// 2.4.0: nothing left to go back to: the frame ran forward, and RetroAchievements sees it as any other
+		if (!back)
+			ra::Frame();
 	}
 	else
 	{

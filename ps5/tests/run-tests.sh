@@ -2795,7 +2795,7 @@ expect "[ \"\$(cat $T/rc.txt)\" = 0 ] && grep -q 'hardcore mode: cheats off' $T/
 expect "[ \$(ra_req r=awardachievement a=104) = 0 ] && ! grep -q 'reloaded: 1 cheats' $T/root/logs/boot.log" "hardcore: a cheat added while the game runs (\$FF0013 = \$42) never reaches it: Secret room stays locked"
 expect "grep -q 'save state 1: ok' $T/root/logs/boot.log && grep -q 'load state 1: refused, hardcore mode' $T/root/logs/boot.log && grep -q '\[osd\] Hardcore mode: loading states is off' $T/root/logs/boot.log" "hardcore: saving a state works, L2 + Down loads nothing and says why"
 expect "grep -q '\[osd\] Hardcore mode: rewind is off' $T/root/logs/boot.log && ! grep -q 'rewind on' $T/root/logs/boot.log" "hardcore: L2 + R2 doesn't rewind, and says why"
-expect "! grep -q 'load state 1 (\|load state 1: ok' $T/root/logs/boot.log" "hardcore: the pause menu's Load state loaded nothing either"
+expect "grep -q '\[menu\] Hardcore mode: cheats are off' $T/root/logs/boot.log && grep -q '\[menu\] Hardcore mode: loading states is off' $T/root/logs/boot.log && ! grep -q 'load state 1 (\|load state 1: ok' $T/root/logs/boot.log" "hardcore: the pause menu's Cheat manager and Load state say so, and nothing loads"
 expect "[ -s '$T/root/states/MegaDrive/RA Test.state1.ra' ]" "a state saved with RetroAchievements' progress beside it (.ra)"
 nosan "$T"
 ra_stop
