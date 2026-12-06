@@ -2437,7 +2437,7 @@ nosan "$T"
 fi
 
 if want 65; then
-echo "== 65. netplay (2.3.0): two consoles through the pause menu's Netplay screen (the host's address typed on the keyboard), each player's pad on both, a pause on one stops both, frames run again (rollback) without a disagreement, the host's state load reaches the other, the other's battery save stays its own and its game comes back, another game refused, the texts translated, an MD+ game's CD audio kept the same through rollbacks"
+echo "== 65. netplay (2.3.0): two consoles through the pause menu's Netplay screen (the host's address typed on the keyboard), each player's pad on both, a pause on one stops both, frames run again (rollback) without a disagreement, the host's state load reaches the other, the other's battery save stays its own and its game comes back, another game refused, the texts translated, an MD+ game's CD audio kept the same through rollbacks, this console's internet address on the Netplay screen"
 npstart() { # dir pad dumps rom [VAR=value...]
 	local t=$1 pad=$2 dumps=$3 rom=$4
 	shift 4
@@ -2467,9 +2467,9 @@ printf 'netplay_port=%d\nlanguage=2\n' $NPORT >>"$J/root/genplus-ps5.ini"
 # the host: Netplay, Host a game; B (player 1) held 400-500, tapped at 540 and 580; quits at 1300. The other: types the
 # host's address, Join a game; B (player 2) tapped at 520 and 560, held 600-700, tapped at 720 and 740; in its pause
 # menu 760-860 (both wait, then go on); quits after the host left.
-HPAD="0:0;$(npmenu 60 'press DOWN 4
+HPAD="0:0;$(npmenu 60 'press DOWN 5
 press CROSS')$(nphold 400 500 $CROSS)$(nphold 540 550 $CROSS)$(nphold 580 590 $CROSS)$(npquit 1300)"
-JPAD="0:0;$(npmenu 60 'press DOWN
+JPAD="0:0;$(npmenu 60 'press DOWN 2
 field 127.0.0.1
 press DOWN 4
 press CROSS')$(nphold 520 530 $CROSS)$(nphold 560 570 $CROSS)$(nphold 600 700 $CROSS)$(nphold 720 730 $CROSS)$(nphold 740 750 $CROSS);760:$L3R3;762:0;860:$CIRCLE;862:0$(npquit 1500)"
@@ -2518,9 +2518,9 @@ cp "$H/root/roms/np.md" "$J/root/roms/np.md"
 NPORT=$((NPORT + 1))
 printf 'netplay_port=%d\nnetplay_players=2\n' $NPORT >>"$H/root/genplus-ps5.ini"
 printf 'netplay_port=%d\nnetplay_address=127.0.0.1\n' $NPORT >>"$J/root/genplus-ps5.ini"
-HPAD="0:0;$(npmenu 60 'press DOWN 4
+HPAD="0:0;$(npmenu 60 'press DOWN 5
 press CROSS');380:$L2UP;382:0$(nphold 400 480 $CROSS);700:$L2DOWN;702:0$(npquit 1100)"
-JPAD="0:0;$(npmenu 120 'press DOWN 5
+JPAD="0:0;$(npmenu 120 'press DOWN 6
 press CROSS');800:$L2DOWN;802:0$(npquit 1000)"
 npstart "$H" "$HPAD" "540,560,580,600,620,640" "$H/root/roms/np.md" GENPLUS_HOST_PADS=2 GENPLUS_HOST_PAD2="0:0;500:4000;620:0"
 sleep 0.3
@@ -2542,9 +2542,9 @@ cp "$H/root/roms/save.md" "$J/root/roms/save.md"
 NPORT=$((NPORT + 1))
 printf 'netplay_port=%d\n' $NPORT >>"$H/root/genplus-ps5.ini"
 printf 'netplay_port=%d\nnetplay_address=127.0.0.1\n' $NPORT >>"$J/root/genplus-ps5.ini"
-HPAD="0:0;$(npmenu 60 'press DOWN 4
+HPAD="0:0;$(npmenu 60 'press DOWN 5
 press CROSS')$(nphold 300 900 $CROSS)$(npquit 1000)"
-JPAD="0:0;$(npmenu 120 'press DOWN 5
+JPAD="0:0;$(npmenu 120 'press DOWN 6
 press CROSS')$(npquit 1200)"
 npstart "$H" "$HPAD" "" "$H/root/roms/save.md"
 sleep 0.3
@@ -2563,10 +2563,10 @@ $ROM "$J/root/roms/np.md" ntsc >/dev/null
 NPORT=$((NPORT + 1))
 printf 'netplay_port=%d\n' $NPORT >>"$H/root/genplus-ps5.ini"
 printf 'netplay_port=%d\nnetplay_address=127.0.0.1\n' $NPORT >>"$J/root/genplus-ps5.ini"
-npstart "$H" "0:0;$(npmenu 60 'press DOWN 4
+npstart "$H" "0:0;$(npmenu 60 'press DOWN 5
 press CROSS')$(npquit 500)" "" "$H/root/roms/np.md"
 sleep 0.3
-npstart "$J" "0:0;$(npmenu 120 'press DOWN 5
+npstart "$J" "0:0;$(npmenu 120 'press DOWN 6
 press CROSS
 wait 60')$(npquit 400)" "" "$J/root/roms/np.md"
 wait
@@ -2583,16 +2583,35 @@ cp "$H/root/roms/"mdp* "$J/root/roms/"
 NPORT=$((NPORT + 1))
 printf 'netplay_port=%d\n' $NPORT >>"$H/root/genplus-ps5.ini"
 printf 'netplay_port=%d\nnetplay_address=127.0.0.1\n' $NPORT >>"$J/root/genplus-ps5.ini"
-npstart "$H" "0:0;$(npmenu 60 'press DOWN 4
+npstart "$H" "0:0;$(npmenu 60 'press DOWN 5
 press CROSS')$(npquit 1000)" "" "$H/root/roms/mdp.md"
 sleep 0.3
-npstart "$J" "0:0;$(npmenu 120 'press DOWN 5
+npstart "$J" "0:0;$(npmenu 120 'press DOWN 6
 press CROSS')$(nphold 300 310 $CROSS)$(nphold 360 370 $CROSS)$(nphold 420 430 $CROSS)$(nphold 480 490 $CROSS)$(nphold 540 550 $CROSS)$(nphold 600 610 $CROSS)$(npquit 1100)" "" "$J/root/roms/mdp.md"
 wait
 rb=$(nprb $H/root/logs/boot.log)
 expect "[ \"\$(cat $H/rc.txt)\" = 0 ] && [ \"\$(cat $J/rc.txt)\" = 0 ] && grep -q 'playing: player(s) 2 to 2 here' $J/root/logs/boot.log" "an MD+ game with its CD audio: both exit 0, the other joined"
 expect "[ $rb -gt 0 ] && [ \"\$(nprs $H/root/logs/boot.log)\" = 0 ] && [ \"\$(nprs $J/root/logs/boot.log)\" = 0 ] && ! grep -q 'the game differs' $H/root/logs/boot.log" "... the host ran frames again ($rb rollback(s)) and the two never disagreed"
 nosan "$H"
+
+# the Netplay screen shows this console's internet address, asked of a public service (a local server here, that
+# answers as api.ipify.org does); a service that answers something else than an address gives none
+for v in ip bad; do
+	T=$(newroot t65$v)
+	$ROM "$T/root/roms/np.md" netplay >/dev/null
+	mkdir -p "$T/srv" && printf '203.0.113.7\n' >"$T/srv/ip.txt" && printf '<html>busy</html>\n' >"$T/srv/bad.txt"
+	PORT=18147
+	(cd "$T/srv" && exec python3 -m http.server $PORT --bind 127.0.0.1 >/dev/null 2>&1) &
+	SRVPID=$!
+	sleep 1
+	export GENPLUS_PUBLIC_IP_URL="http://127.0.0.1:$PORT/$v.txt"
+	rc=$(OFFLINE= GENPLUS_HOST_REALTIME=1 run "$T" "0:0;$(npmenu 60 'wait 120')$(npquit 400)" "" "$T/root/roms/np.md")
+	unset GENPLUS_PUBLIC_IP_URL
+	kill $SRVPID 2>/dev/null
+done
+T=$(dirname $T)
+expect "grep -q 'internet address: http://127.0.0.1:18147/ip.txt answered' $T/t65ip/root/logs/boot.log && grep -q 'internet address (host build): 203.0.113.7' $T/t65ip/root/logs/boot.log" "the Netplay screen's internet address: the service's answer"
+expect "grep -q 'internet address: http://127.0.0.1:18147/bad.txt answered something else' $T/t65bad/root/logs/boot.log && ! grep -q 'internet address (host build)' $T/t65bad/root/logs/boot.log" "... and none from an answer that isn't an address"
 fi
 
 echo

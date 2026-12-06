@@ -104,7 +104,7 @@ EMU_SRC := coreorbis/main-boot.cpp \
 	frontend/fe_emu.cpp frontend/fe_menu.cpp frontend/fe_settings.cpp frontend/fe_i18n.cpp frontend/fe_chdcache.cpp frontend/fe_text.cpp \
 	frontend/fe_games.cpp frontend/fe_http.cpp frontend/fe_covers.cpp frontend/fe_shelf.cpp \
 	frontend/fe_prefetch.cpp frontend/fe_coverfetch.cpp frontend/fe_coverworker.cpp \
-	frontend/fe_netscreen.cpp frontend/fe_osk.cpp frontend/fe_ui.cpp frontend/fe_netplay.cpp $(NETFS_SRC)
+	frontend/fe_netscreen.cpp frontend/fe_osk.cpp frontend/fe_ui.cpp frontend/fe_netplay.cpp frontend/fe_publicip.cpp $(NETFS_SRC)
 # the cheats (.cht files, the cheat manager): fe_cheatcode.cpp is under Genesis Plus GX's licence (libretro.c's decoding)
 EMU_SRC += frontend/fe_cheats.cpp frontend/fe_cheatcode.cpp frontend/fe_chtfile.cpp
 EMU_SRC += frontend/fe_border.cpp frontend/fe_borderimg.cpp frontend/fe_borderfetch.cpp

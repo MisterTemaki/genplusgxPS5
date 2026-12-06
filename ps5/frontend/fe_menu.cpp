@@ -10,6 +10,7 @@
 #include "fe_cheats.h"
 #include "fe_emu.h"
 #include "fe_i18n.h"
+#include "fe_publicip.h"
 #include "fe_osk.h"
 #include "fe_coverworker.h"
 #include "fe_settings.h"
@@ -829,7 +830,8 @@ void NetplayMenu()
 	{
 		N_STATUS,
 		N_PLAYER, // + the player's index
-		N_ADDRESS = N_PLAYER + netplay::kMaxPlayers,
+		N_INTERNET = N_PLAYER + netplay::kMaxPlayers, // this console's internet address
+		N_ADDRESS,
 		N_PORT,
 		N_PLAYERS,
 		N_HOST,
@@ -838,8 +840,11 @@ void NetplayMenu()
 		N_BACK
 	};
 	OrbisLog("[menu] netplay screen (this console: %s)", me.empty() ? "address unknown" : me.c_str());
+	publicip::Lookup(); // the address to give the others over the internet, asked in the background
 	for (;;)
 	{
+		std::string internet;
+		const publicip::State internet_state = publicip::Current(&internet);
 		const netplay::Status& st = emu::NetplayStatus();
 		const bool active = emu::NetplayActive();
 		const bool host = emu::NetplayIsHost();
@@ -884,6 +889,10 @@ void NetplayMenu()
 					who = Fmt(T("%s (%d ms)"), who.c_str(), st.ping_ms);
 				add(N_PLAYER + i, Fmt(T("Player %d"), i + 1), who, true, true, true);
 			}
+		add(N_INTERNET, "This console's internet address",
+			internet_state == publicip::State::Found ? internet :
+			T(internet_state == publicip::State::Failed ? "Not found (no internet?)" : "Looking it up..."),
+			true, false, true);
 		add(N_ADDRESS, "Host's address", cfg.netplay_address.empty() ? T("Enter it to join") : cfg.netplay_address, !active,
 			false, true);
 		add(N_PORT, "TCP port", std::to_string(cfg.netplay_port), !active, false, true);
@@ -917,6 +926,9 @@ void NetplayMenu()
 			info = error;
 			color = kBad;
 		}
+		else if (host && internet_state == publicip::State::Found)
+			info = Fmt(T("Hosting: on this network the others join %s; over the internet, %s (the router forwards TCP port %d to this console)."),
+				me.empty() ? "?" : me.c_str(), internet.c_str(), cfg.netplay_port);
 		else if (host)
 			info = me.empty() ? Fmt(T("Hosting on TCP port %d: give the others this console's address and the port."), cfg.netplay_port)
 							  : Fmt(T("Hosting: the others join %s, TCP port %d."), me.c_str(), cfg.netplay_port);

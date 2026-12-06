@@ -84,7 +84,8 @@ README, "`GenesisPlusGXPS5.elf`" always means the current release's ELF.
 **2.3.0:** **Netplay**: up to four players on up to four PS5 consoles, as Snes9x PS5 2.12 has it (its rollback
 engine, the same author's, MIT): one console hosts, the others join it by IP address and port, and rollback keeps the
 game from waiting on the network. It is on the pause menu's new **Netplay** row. It works only between Genesis Plus GX
-PS5 consoles: see [Netplay](#netplay). 723 host tests, a new group for netplay among them (rollback without a
+PS5 consoles: see [Netplay](#netplay). The Netplay screen shows this console's internet address, the one the others
+enter to join over the internet. 723 host tests, a new group for netplay among them (rollback without a
 disagreement, an MD+ game's CD audio included).
 
 **2.2.3:** **the cover of a game that hasheous.org has only as WebP comes from the game's next address.** The cover of
@@ -639,8 +640,15 @@ does it (it is not compatible with RetroArch: only Genesis Plus GX PS5 consoles 
 2.12's.
 
 - **Hosting:** load the game, open the pause menu (L3 + R3), **Netplay**, **Host a game**, then Resume: the game goes on
-  while the others join. The screen shows this console's address and the TCP port (55435 by default) to give the
-  others; the router must let them reach it (the same network, or a port forwarded on the host's router).
+  while the others join. The screen shows the addresses to give the others and the TCP port (55435 by default): this
+  console's address on the home network, and its **internet address** (the row *This console's internet address*,
+  asked of api.ipify.org, or ipv4.icanhazip.com and checkip.amazonaws.com, when the screen opens; it is not written
+  to the logs).
+- **Over the internet:** the host's router forwards the TCP port to the host PS5 (or a VPN on the routers puts the
+  consoles on one network), and the others enter the host's internet address. If the router's own internet address
+  (on its status page) is another one, the provider shares one address among its customers (CGNAT) and forwarding the
+  port can't work: another player hosts, or the provider gives the router an address of its own. There is no lobby,
+  no relay server and no automatic port opening; the connection isn't encrypted, so play with people you know.
 - **Joining:** load the same game, pause menu, Netplay, **Host's address** (typed on the on-screen keyboard), **Join a
   game**, then Resume. The host's game comes over: every console plays it from there.
 - **Players on this console** (1-4) brings that many controllers (the signed-in users' pads). Players are numbered in the
