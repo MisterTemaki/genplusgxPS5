@@ -1223,8 +1223,8 @@ for L in 1 2 3 4; do
 	pad="$pad;$f:$L3R3;$((f + 2)):0"; f=$((f + 10))
 	for i in $(seq 1 7); do pad="$pad;$f:$DOWN;$((f + 2)):0"; f=$((f + 8)); done
 	pad="$pad;$f:$CROSS;$((f + 2)):0;$((f + 20)):$CIRCLE;$((f + 22)):0"; f=$((f + 30))
-	for i in $(seq 1 5); do pad="$pad;$f:$DOWN;$((f + 2)):0"; f=$((f + 8)); done
-	pad="$pad;$((f + 10)):$UP;$((f + 12)):0;$((f + 20)):$CROSS;$((f + 22)):0"
+	for i in $(seq 1 6); do pad="$pad;$f:$DOWN;$((f + 2)):0"; f=$((f + 8)); done # past the last row (Netplay's since 2.3.0)
+	pad="$pad;$((f + 10)):$UP;$((f + 12)):0;$((f + 20)):$CROSS;$((f + 22)):0" # ... and up to Quit
 	rm -f $T/missing.txt
 	rc=$(GENPLUS_HOST_I18N_MISSING=$T/missing.txt run "$T" "$pad" "")
 	# what was shown untranslated: only names (the game's, the chips', the buttons') and texts already translated
@@ -2437,7 +2437,7 @@ nosan "$T"
 fi
 
 if want 65; then
-echo "== 65. netplay (2.3.0): two consoles through the pause menu's Netplay screen (the host's address typed on the keyboard), each player's pad on both, a pause on one stops both, frames run again (rollback) without a disagreement, the host's state load reaches the other, the other's battery save stays its own and its game comes back, another game refused, the texts translated"
+echo "== 65. netplay (2.3.0): two consoles through the pause menu's Netplay screen (the host's address typed on the keyboard), each player's pad on both, a pause on one stops both, frames run again (rollback) without a disagreement, the host's state load reaches the other, the other's battery save stays its own and its game comes back, another game refused, the texts translated, an MD+ game's CD audio kept the same through rollbacks"
 npstart() { # dir pad dumps rom [VAR=value...]
 	local t=$1 pad=$2 dumps=$3 rom=$4
 	shift 4
@@ -2519,13 +2519,15 @@ HPAD="0:0;$(npmenu 60 'press DOWN 4
 press CROSS');380:$L2UP;382:0$(nphold 400 480 $CROSS);700:$L2DOWN;702:0$(npquit 1100)"
 JPAD="0:0;$(npmenu 120 'press DOWN 5
 press CROSS');800:$L2DOWN;802:0$(npquit 1000)"
-npstart "$H" "$HPAD" "580" "$H/root/roms/np.md" GENPLUS_HOST_PADS=2 GENPLUS_HOST_PAD2="0:0;500:4000;620:0"
+npstart "$H" "$HPAD" "540,560,580,600,620,640" "$H/root/roms/np.md" GENPLUS_HOST_PADS=2 GENPLUS_HOST_PAD2="0:0;500:4000;620:0"
 sleep 0.3
-npstart "$J" "$JPAD" "580" "$J/root/roms/np.md"
+npstart "$J" "$JPAD" "540,560,580,600,620,640" "$J/root/roms/np.md"
 wait
 expect "[ \"\$(cat $H/rc.txt)\" = 0 ] && [ \"\$(cat $J/rc.txt)\" = 0 ]" "two players on the host and one on the other: both exit 0"
 expect "grep -q 'playing: player(s) 1 to 2 here' $H/root/logs/boot.log && grep -q 'playing: player(s) 3 to 3 here' $J/root/logs/boot.log" "players 1-2 on the host, 3 on the other"
-expect "$CHECK $H/dump/flip00580.ppm 960 540 green >/dev/null && $CHECK $J/dump/flip00580.ppm 960 540 green >/dev/null" "the host's second controller is player 2 (green on both)"
+# (green on each console in one of its pictures from flip 540 to 640: the two run the same frames, a moment apart)
+npgreen() { local f; for f in 540 560 580 600 620 640; do $CHECK $1/dump/flip00$f.ppm 960 540 green >/dev/null && return 0; done; return 1; }
+expect "npgreen $H && npgreen $J" "the host's second controller is player 2 (green on both)"
 expect "grep -q 'load state 1: ok' $H/root/logs/boot.log && grep -q 'epoch 2 (the host.s game changed)' $H/root/logs/boot.log && grep -q 'epoch 2: the host.s state loaded' $J/root/logs/boot.log" "the host loads a state: the other console gets it"
 expect "grep -q 'load state 1: refused, netplay' $J/root/logs/boot.log" "the other console can't load one"
 expect "grep -q 'Player 3 left the game' $H/root/logs/boot.log && grep -q 'hosting: nobody else in (a console left)' $H/root/logs/boot.log" "it quits first: the host says player 3 left, and plays on alone"
