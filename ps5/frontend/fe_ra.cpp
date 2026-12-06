@@ -341,7 +341,7 @@ bool NetworkIssue()
 }
 
 // a failed token login is tried again by itself for these: no network, the server down, and a helper
-// too old (the player may send the 2.11 payload while the app runs)
+// too old (the player may send the current payload while the app runs)
 bool RetryableIssue()
 {
 	return NetworkIssue() || g.issue == Issue::OldHelper;

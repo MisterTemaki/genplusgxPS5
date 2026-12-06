@@ -2379,9 +2379,15 @@ FrameResult RunFrame()
 		retro_run();
 		g.mute = false;
 		g.in.clear();
-		// 2.4.0: nothing left to go back to: the frame ran forward, and RetroAchievements sees it as any other
+		// 2.4.0: nothing left to go back to: the frame ran forward, and RetroAchievements sees it as any other -- after
+		// starting over from where the rewind left the game, if it went back (no progress from frames run again)
 		if (!back)
+		{
+			if (g.rewound)
+				ra::OnReset();
+			g.rewound = false;
 			ra::Frame();
+		}
 	}
 	else
 	{
