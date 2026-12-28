@@ -37,12 +37,17 @@ SYSTEMS = [
     ("sms", "Sega - Master System - Mark III", "Sega Master System"),
     ("gg", "Sega - Game Gear", "Sega Game Gear"),
     ("sg", "Sega - SG-1000", "Sega SG-1000"),
+    ("32x", "Sega - 32X", "Sega 32X"),  # 2.5.0 (PicoDrive)
 ]
 DAT_FOLDERS = ["hacks", "tosec", "homebrew", "lost-level-archive"]
 HASHEOUS = "https://hasheous.org/api/v1/Dumps/platforms/"
 BAD_DUMP = re.compile(r"\[[abfhopt]\d*[A-Za-z]?\]")  # GoodTools flags: bad dump, overdump, fixed, hack, pirate, trained
 ARCHIVE = re.compile(r"\.(zip|7z|rar|gz)$", re.I)
-ROM_EXT = re.compile(r"\.(md|gen|smd|bin|sms|gg|sg|iso|cue|chd|img)$", re.I)
+ROM_EXT = re.compile(r"\.(md|gen|smd|bin|sms|gg|sg|32x|iso|cue|chd|img)$", re.I)
+# 2.5.0: the 32X's sets also hold its BIOS (the 68000's and the two SH-2s' ROMs) and the Sega CD 32X discs' files (tracks,
+# subchannels): not cartridges, so left out (the shelf would list such a file as a 32X game)
+NOT_32X_CART = re.compile(r"\((Disc|Track) \d|\.(sub|ccd|wav|cue|iso|img)$|32X (Motorola 68000|Master Hitachi SH-2|Slave Hitachi SH-2) ROM"
+                          r"|^32X SH-2 (Master|Slave)|BIOS", re.I)
 GAME = re.compile(r"^game \(\s*$")
 NAME = re.compile(r'^\s*name "(.*)"\s*$')
 ROM = re.compile(r'rom \( name "(.*?)" size (\d+) crc ([0-9A-Fa-f]{8})')
@@ -120,6 +125,8 @@ def main():
                 if not re.fullmatch(r"[0-9a-f]{8}", crc) or size <= 0 or (system, crc) in known:
                     continue
                 if ARCHIVE.search(rom):
+                    continue
+                if system == "32x" and (NOT_32X_CART.search(rom) or (game and NOT_32X_CART.search(game))):
                     continue
                 name = game if game else ROM_EXT.sub("", rom)
                 name = name.replace("\t", " ").replace("\n", " ").strip()

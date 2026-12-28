@@ -14,6 +14,7 @@
 
 #include "fe_bram.h"
 #include "fe_cheats.h"
+#include "fe_core.h"
 #include "fe_border.h"
 #include "ProsperoNotify.h"
 #include "fe_games.h"
@@ -328,8 +329,24 @@ struct State
 	retro_memory_map mmap = {};
 	bool no_pal = false;
 	bool rewound = false; // a rewind went back at least one snapshot (RewindSettle: RetroAchievements starts over)
+	// 2.5.0 (genplusgxPS5#5): the core the game runs on (fe_core.h): Genesis Plus GX, or PicoDrive for a 32X game;
+	// PicoDrive is started at the first 32X game
+	const core::Api* core = &core::Genplus();
+	bool pd_inited = false;
 };
 State g;
+
+const core::Api& C()
+{
+	return *g.core;
+}
+
+// the game runs on Genesis Plus GX: what the frontend reads of its insides (the Sega CD's backup RAM, its CD activity,
+// netplay's identity and hidden state) is the game's
+bool Gx()
+{
+	return g.core->id == core::Id::Genplus;
+}
 
 // ---- 2.3.0: netplay (fe_netplay.h) ---------------------------------------------------------------------------------
 struct NetState
@@ -675,7 +692,7 @@ void PerfFrame(double core_ms, double present_ms, double shader_ms)
 	g_perf.frame_max = std::max(g_perf.frame_max, frame_ms);
 	if (!g.turbo && !g.rewinding && frame_ms > 1500.0 / std::max(1.0, g.fps))
 		g_perf.late++;
-	const int cd = fe_cd_activity();
+	const int cd = Gx() ? fe_cd_activity() : 0;
 	g_perf.cdda += (cd & 1) != 0;
 	g_perf.pcm += (cd & 2) != 0;
 	g_perf.cdread += (cd & 4) != 0;
@@ -839,10 +856,10 @@ void MigrateSaves()
 
 void LoadSram()
 {
-	uint8_t* mem = static_cast<uint8_t*>(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM));
+	uint8_t* mem = static_cast<uint8_t*>(C().get_memory_data(RETRO_MEMORY_SAVE_RAM));
 	// before the first retro_run the core reports the full size (0x10000); once running, only up to the last byte
 	// that isn't 0xFF -- 0 for a save the game erased, which would then never be written. Keep the full size.
-	const size_t size = retro_get_memory_size(RETRO_MEMORY_SAVE_RAM);
+	const size_t size = C().get_memory_size(RETRO_MEMORY_SAVE_RAM);
 	g.sram_size = mem ? size : 0;
 	g.sram_hash = mem && size ? Fnv(mem, size) : 0;
 	if (!mem || !size)
@@ -901,7 +918,7 @@ void SaveSram(bool force)
 {
 	if (BatteryLeftAlone())
 		return;
-	uint8_t* mem = static_cast<uint8_t*>(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM));
+	uint8_t* mem = static_cast<uint8_t*>(C().get_memory_data(RETRO_MEMORY_SAVE_RAM));
 	const size_t size = g.sram_size;
 	if (!mem || !size)
 		return;
@@ -928,8 +945,8 @@ void SaveSram(bool force)
 // The Sega CD's backup RAM and RAM cartridge, every 3 s when they changed (the core writes them only on unload).
 void SaveBram()
 {
-	if (BatteryLeftAlone())
-		return;
+	if (!Gx() || BatteryLeftAlone())
+		return; // (2.5.0: a PicoDrive game has no Sega CD in Genesis Plus GX)
 	const int r = fe_bram_flush();
 	if (r)
 		OrbisLog("[emu] Sega CD backup RAM -> %s%s%s%s", (r & 1) ? "internal " : "", (r & 2) ? "cartridge " : "",
@@ -989,6 +1006,23 @@ void ShowOverlays(ps5video::Rect* damage)
 	g.overlay_was_drawn = drawn;
 }
 
+// The picture's shape the game has (Settings, Aspect ratio on its first choice): the one Genesis Plus GX gives. For
+// PicoDrive (2.5.0) Genesis Plus GX's own formula (libretro.c, calculate_display_aspect_ratio: a TV's sample rate over
+// the VDP's dot rate, NTSC or PAL; the same for 256 and 320 pixels), so that a 32X game has a Mega Drive game's shape
+// in either region: PicoDrive's own choices are square pixels (PAR) or one shape for both regions (CRT).
+double CoreAspect()
+{
+	if (Gx())
+		return g.core_aspect;
+	const int h = g.fh > 0 ? g.fh : g.av_h;
+	const int lines = h > 300 ? h / 2 : h;
+	if (lines <= 0)
+		return 4.0 / 3.0;
+	const bool pal = g.fps > 0 && g.fps < 55.0;
+	const double clock = pal ? 53203424.0 : 53693175.0, sample_rate = pal ? 14750000.0 : 135000000.0 / 11.0;
+	return sample_rate / (clock / 8.0) * 320.0 / (2.0 * lines);
+}
+
 double FrameAspect()
 {
 	const fe::Settings& cfg = fe::Config();
@@ -997,7 +1031,7 @@ double FrameAspect()
 		case 1: return g.fh > 0 ? double(g.fw) / (g.fh > 300 ? g.fh / 2 : g.fh) : 4.0 / 3.0;
 		case 2: return 4.0 / 3.0;
 		case 3: return 16.0 / 9.0;
-		default: return g.core_aspect;
+		default: return CoreAspect();
 	}
 }
 
@@ -1016,7 +1050,7 @@ fe::border::Shape BorderShape()
 		case 1: shape.aspect = w > 0 && lines > 0 ? double(w) / lines : 4.0 / 3.0; break;
 		case 2: shape.aspect = 4.0 / 3.0; break;
 		case 3: shape.aspect = 16.0 / 9.0; break;
-		default: shape.aspect = g.core_aspect; break;
+		default: shape.aspect = CoreAspect(); break;
 	}
 	shape.scale = ps5video::Scale(cfg.scale);
 	return shape;
@@ -1034,11 +1068,11 @@ ps5video::Rect DrawLast()
 
 void RewindPush()
 {
-	const size_t size = retro_serialize_size();
+	const size_t size = C().serialize_size();
 	if (size == 0)
 		return;
 	std::vector<uint8_t> s(size);
-	if (!retro_serialize(s.data(), size))
+	if (!C().serialize(s.data(), size))
 		return;
 	g.rewind_bytes += size;
 	g.rewind.push_back(std::move(s));
@@ -1072,11 +1106,11 @@ void RewindSettle()
 // again goes on as the others do).
 bool NetSave(netplay::State& out)
 {
-	const size_t core = retro_serialize_size(), battery = fe_netid_battery_size(), hidden = fe_netid_hidden_size();
+	const size_t core = C().serialize_size(), battery = fe_netid_battery_size(), hidden = fe_netid_hidden_size();
 	if (!core || core + battery + hidden > netplay::kMaxState)
 		return false;
 	out.assign(core + battery + hidden, 0);
-	if (!retro_serialize(out.data(), core))
+	if (!C().serialize(out.data(), core))
 		return false;
 	fe_netid_battery_save(out.data() + core);
 	fe_netid_hidden_save(out.data() + core + battery);
@@ -1086,10 +1120,10 @@ bool NetSave(netplay::State& out)
 // Genesis Plus GX loads every state the same way (rollback or not).
 bool NetLoad(const netplay::State& in, bool /*rollback*/)
 {
-	const size_t core = retro_serialize_size(), battery = fe_netid_battery_size(), hidden = fe_netid_hidden_size();
+	const size_t core = C().serialize_size(), battery = fe_netid_battery_size(), hidden = fe_netid_hidden_size();
 	if (!core || in.size() != core + battery + hidden)
 		return false;
-	if (!retro_unserialize(in.data(), core))
+	if (!C().unserialize(in.data(), core))
 		return false;
 	fe_netid_battery_load(in.data() + core);
 	fe_netid_hidden_load(in.data() + core + battery);
@@ -1112,7 +1146,7 @@ void NetRun(const netplay::Pads& pads, bool visible)
 			g.mute = false;
 		}
 	} replay(!visible);
-	retro_run();
+	C().run();
 	if (visible)
 	{
 		g_perf.emu_frames += 1.0;
@@ -1203,8 +1237,57 @@ std::string NetIdentity()
 }
 } // namespace
 
+namespace
+{
+// A core's callbacks and retro_init: Genesis Plus GX at start, PicoDrive (2.5.0) at the first 32X game.
+void StartCore(const core::Api& api)
+{
+	api.set_environment(Environment);
+	api.set_video_refresh(Video);
+	api.set_audio_sample(AudioSample);
+	api.set_audio_sample_batch(AudioBatch);
+	api.set_input_poll(InputPoll);
+	api.set_input_state(InputState);
+	api.init();
+	retro_system_info info = {};
+	api.get_system_info(&info);
+	OrbisLog("[emu] %s %s ready (libretro API %u; BIOS folder %s)", info.library_name, info.library_version,
+		api.api_version(), g.sys_dir.c_str());
+}
+
+// 2.5.0: a 32X cartridge whose file is named like a Mega Drive one (.bin, .md...): its 32X header ("MARS CHECK MODE" at
+// $3C0, which the 32X's boot code checks), from the ROM read out of an archive or from the file
+bool Has32xHeader(const std::string& path, const std::vector<uint8_t>& rom)
+{
+	static const char kMars[] = "MARS CHECK MODE";
+	uint8_t head[16] = {};
+	if (!rom.empty())
+	{
+		if (rom.size() < 0x3D0)
+			return false;
+		memcpy(head, rom.data() + 0x3C0, sizeof(head));
+	}
+	else
+	{
+		FILE* f = fopen(path.c_str(), "rb");
+		if (!f)
+			return false;
+		const bool ok = fseek(f, 0x3C0, SEEK_SET) == 0 && fread(head, 1, sizeof(head), f) == sizeof(head);
+		fclose(f);
+		if (!ok)
+			return false;
+	}
+	return memcmp(head, kMars, sizeof(kMars) - 1) == 0;
+}
+} // namespace
+
 namespace emu
 {
+const core::Api& Core()
+{
+	return C();
+}
+
 bool InitCore()
 {
 	if (g.inited)
@@ -1213,17 +1296,8 @@ bool InitCore()
 	g.sys_dir = OrbisDir("bios");
 	g.save_dir = OrbisDir("saves");
 	ApplySettings();
-	retro_set_environment(Environment);
-	retro_set_video_refresh(Video);
-	retro_set_audio_sample(AudioSample);
-	retro_set_audio_sample_batch(AudioBatch);
-	retro_set_input_poll(InputPoll);
-	retro_set_input_state(InputState);
-	retro_init();
-	retro_system_info info = {};
-	retro_get_system_info(&info);
-	OrbisLog("[emu] %s %s ready (libretro API %u; BIOS folder %s)", info.library_name, info.library_version,
-		retro_api_version(), g.sys_dir.c_str());
+	StartCore(core::Genplus());
+	g.core = &core::Genplus();
 	g.inited = true;
 	return true;
 }
@@ -1233,7 +1307,10 @@ void DeinitCore()
 	if (!g.inited)
 		return;
 	CloseGame();
-	retro_deinit();
+	core::Genplus().deinit();
+	if (g.pd_inited)
+		core::Picodrive().deinit();
+	g.pd_inited = false;
 	g.inited = false;
 }
 
@@ -1242,6 +1319,8 @@ void DeinitCore()
 void ApplyControllers()
 {
 	const fe::Settings& s = fe::Config();
+	if (!Gx())
+		return; // 2.5.0: PicoDrive's pads are its options picodrive_input1/2 (ApplySettings)
 	const bool md = g.system == fe::System::Md || g.system == fe::System::SegaCd;
 	// 2.3.0: during a netplay session, the host's (NetSetup)
 	const int pad_type = g_net.armed && g_net.pad_type >= 0 ? g_net.pad_type : s.pad_type;
@@ -1259,11 +1338,11 @@ void ApplyControllers()
 	const unsigned single = pad == 1 ? k3B : (pad == 2 ? k6B : kJoypad);
 	// an adapter needs a fixed pad type: "auto" gives it 3-button pads, as most 4-player games expect
 	if (tap == 1)
-		retro_set_controller_port_device(0, pad == 2 ? kWay6B : kWay3B); // takes both ports
+		C().set_controller_port_device(0, pad == 2 ? kWay6B : kWay3B); // takes both ports
 	else
 	{
-		retro_set_controller_port_device(0, tap == 2 ? (pad == 2 ? kTeam6B : kTeam3B) : single);
-		retro_set_controller_port_device(1, single);
+		C().set_controller_port_device(0, tap == 2 ? (pad == 2 ? kTeam6B : kTeam3B) : single);
+		C().set_controller_port_device(1, single);
 	}
 	OrbisLog("[emu] controllers: %s pad%s%s", kPadTypes[pad].name, tap ? ", " : "", tap ? kMultitaps[tap].name : "");
 }
@@ -1297,6 +1376,23 @@ void ApplySettings()
 		set("genesis_plus_gx_sound_output", "stereo");
 		set("genesis_plus_gx_aspect_ratio", "auto");
 		set("genesis_plus_gx_render", "single field");
+		// 2.5.0: PicoDrive's (the 32X): the same settings where it has them, RetroArch's defaults for the rest
+		static const char* const kPdRegions[] = {"Auto", "US", "Europe", "Japan NTSC"}; // kRegions' order
+		set("picodrive_region", g.no_pal && !strcmp(region, "pal") ? "Auto" : kPdRegions[s.region % kRegionCount]);
+		// the pad type: Auto is PicoDrive's own default, the 3-button pad (its carthw.cfg forces 6 buttons for a game
+		// that needs them); the adapters take port 1
+		const int pad = s.pad_type % kPadTypeCount, tap = s.multitap % kMultitapCount;
+		const char* pd_pad = pad == 2 ? "6 button pad" : "3 button pad";
+		set("picodrive_input1", tap == 1 ? "4way play" : tap == 2 ? "team player" : pd_pad);
+		set("picodrive_input2", pd_pad);
+		set("picodrive_fmchip", s.fm_chip % kFmChipCount == 1 || s.fm_chip % kFmChipCount == 3 ? "ym3438" : "ym2612");
+		set("picodrive_sprlim", s.no_sprite_limit ? "enabled" : "disabled");
+		set("picodrive_audio_filter", s.lowpass ? "low-pass" : "disabled");
+		set("picodrive_sound_rate", "44100");
+		set("picodrive_renderer", "accurate");
+		set("picodrive_aspect", "PAR"); // (RetroArch's default; the shape shown is CoreAspect's)
+		set("picodrive_drc", "disabled"); // (no recompiler in this build: pico32x/picodrive.mk)
+		set("picodrive_frameskip", "disabled");
 	}
 	if (!s.rewind)
 		RewindClear();
@@ -1382,7 +1478,25 @@ bool LoadGame(const std::string& path, std::string* error)
 	}
 	if (!fe::SystemForExt(ext, &g.system))
 		g.system = fe::System::Md;
+	if (g.system == fe::System::Md && Has32xHeader(path, g.rom))
+	{
+		OrbisLog("[emu] %s has a 32X header: a 32X game", file.c_str());
+		g.system = fe::System::S32x;
+	}
 	g.ext = ext.empty() ? "" : ext.substr(1);
+	// 2.5.0 (genplusgxPS5#5): a 32X game runs on PicoDrive, started now if it wasn't
+	if (g.system == fe::System::S32x)
+	{
+		if (!g.pd_inited)
+		{
+			ApplySettings(); // (its options, which its retro_init reads)
+			StartCore(core::Picodrive());
+			g.pd_inited = true;
+		}
+		g.core = &core::Picodrive();
+	}
+	else
+		g.core = &core::Genplus();
 
 	if (g.system == fe::System::SegaCd)
 	{
@@ -1430,7 +1544,7 @@ bool LoadGame(const std::string& path, std::string* error)
 	g.in.clear();
 	g.mute = false;
 	netfs_prepare_game(path); // a game on a share: its folder listed first (nothing for any other path)
-	if (!retro_load_game(&gi))
+	if (!C().load_game(&gi))
 	{
 		netfs_end_game();
 		OrbisLog("[emu] could not start %s", path.c_str());
@@ -1440,9 +1554,12 @@ bool LoadGame(const std::string& path, std::string* error)
 				*error = Fmt(T("Genesis Plus GX could not start %s. Sega CD games need the BIOS of their region in %s: "
 							   "bios_CD_U.bin (USA), bios_CD_E.bin (Europe), bios_CD_J.bin (Japan)."),
 					file.c_str(), g.sys_dir.c_str());
+			else if (!Gx())
+				*error = Fmt(T("PicoDrive could not load %s."), file.c_str());
 			else
 				*error = Fmt(T("Genesis Plus GX could not load %s."), file.c_str());
 		}
+		g.core = &core::Genplus();
 		g.path.clear();
 		g.rom.clear();
 		g.no_pal = false;
@@ -1453,7 +1570,7 @@ bool LoadGame(const std::string& path, std::string* error)
 	g.pads_applied = -1;
 	ApplyControllers();
 	retro_system_av_info av = {};
-	retro_get_system_av_info(&av);
+	C().get_system_av_info(&av);
 	g.fps = av.timing.fps > 1 ? av.timing.fps : 60.0;
 	g.sample_rate = av.timing.sample_rate > 1000 ? av.timing.sample_rate : 44100.0;
 	g.core_aspect = av.geometry.aspect_ratio > 0.1f ? av.geometry.aspect_ratio : 4.0 / 3.0;
@@ -1493,7 +1610,8 @@ bool LoadGame(const std::string& path, std::string* error)
 	ps5video::InvalidateFrame();
 	MigrateSaves();
 	LoadSram();
-	fe_bram_start();
+	if (Gx())
+		fe_bram_start();
 	PerfStart();
 	fe::cheats::GameStarted(g.path, g.name, g.system); // its .cht, the cheats that are on given to the core
 	// the border: the game described once (its system as found here: a zip on a share is not opened again), its picture
@@ -1507,8 +1625,8 @@ bool LoadGame(const std::string& path, std::string* error)
 	// from here nothing on this thread waits for a share: a Sega CD disc on one streams through netfs's cache
 	// (blocks read ahead of the core), a cartridge was read whole by retro_load_game
 	netfs_set_realtime(true);
-	OrbisLog("[emu] running \"%s\" (%s), %.3f fps, %.0f Hz, aspect %.4f, state size %zu", g.name.c_str(),
-		SystemName().c_str(), g.fps, g.sample_rate, g.core_aspect, retro_serialize_size());
+	OrbisLog("[emu] running \"%s\" (%s), %.3f fps, %.0f Hz, aspect %.4f, state size %zu; core %s", g.name.c_str(),
+		SystemName().c_str(), g.fps, g.sample_rate, CoreAspect(), C().serialize_size(), C().name);
 	return true;
 }
 
@@ -1522,9 +1640,11 @@ void CloseGame()
 	PerfStop();
 	SaveSram(false);
 	SaveBram();
-	fe_bram_stop();
+	if (Gx())
+		fe_bram_stop();
 	fe::cheats::GameClosing(); // the core gives the ROM its bytes back
-	retro_unload_game(); // (its own Sega CD backup RAM write is off: fe_bram_stop)
+	C().unload_game(); // (its own Sega CD backup RAM write is off: fe_bram_stop)
+	g.core = &core::Genplus();
 	g.loaded = false;
 	g.frame.clear();
 	g.rom.clear();
@@ -1548,6 +1668,11 @@ bool GameLoaded()
 std::string GameName()
 {
 	return g.name;
+}
+
+bool GameIsSegaCd()
+{
+	return g.loaded && g.system == fe::System::SegaCd;
 }
 
 std::string SystemName()
@@ -1788,7 +1913,7 @@ bool LoadStateFile(const std::string& path, const char* what, int slot)
 		return false;
 	}
 	// a damaged state, or one from another core version, is refused: the game goes on as it was
-	const size_t want = retro_serialize_size();
+	const size_t want = C().serialize_size();
 	std::string why;
 	const StateCheck check = CheckState(data, want, why);
 	if (check == StateCheck::Damaged)
@@ -1799,10 +1924,10 @@ bool LoadStateFile(const std::string& path, const char* what, int slot)
 	}
 	// the game as it is now, to go back to if the core refuses the state half-way
 	std::vector<uint8_t> before(want);
-	const bool have_before = retro_serialize(before.data(), want);
-	bool ok = retro_unserialize(data.data(), data.size());
+	const bool have_before = C().serialize(before.data(), want);
+	bool ok = C().unserialize(data.data(), data.size());
 	if (!ok && have_before)
-		retro_unserialize(before.data(), want);
+		C().unserialize(before.data(), want);
 	OrbisLog("[emu] load state %d%s: %s%s", slot, strstr(path.c_str(), ".prev") ? " (previous)" : "", ok ? "ok" : "failed",
 		check == StateCheck::Legacy ? " (an older state without a checksum)" : " (checksum ok)");
 	if (ok)
@@ -1822,11 +1947,11 @@ bool SaveState(int slot)
 {
 	if (!g.loaded)
 		return false;
-	const size_t size = retro_serialize_size();
+	const size_t size = C().serialize_size();
 	std::vector<uint8_t> data(size);
 	const std::string path = StatePath(slot);
 	const bool had_old = FileExists(path);
-	bool ok = size > 0 && retro_serialize(data.data(), size) && WriteState(path, std::move(data));
+	bool ok = size > 0 && C().serialize(data.data(), size) && WriteState(path, std::move(data));
 	OrbisLog("[emu] save state %d: %s (%zu bytes)", slot, ok ? "ok" : "failed", size);
 	if (ok)
 	{
@@ -1868,7 +1993,7 @@ void Reset()
 		Osd("Netplay: only the host can reset the game");
 		return;
 	}
-	retro_reset();
+	C().reset();
 	RewindClear();
 	OrbisLog("[emu] reset");
 	if (g_net.armed)
@@ -1928,8 +2053,8 @@ const retro_memory_map* MemoryMap()
 
 void CoreMemory(unsigned id, uint8_t** data, size_t* size)
 {
-	*data = g.loaded ? static_cast<uint8_t*>(retro_get_memory_data(id)) : nullptr;
-	*size = *data ? retro_get_memory_size(id) : 0;
+	*data = g.loaded ? static_cast<uint8_t*>(C().get_memory_data(id)) : nullptr;
+	*size = *data ? C().get_memory_size(id) : 0;
 	// the battery RAM: once the game runs, the core says how much of it was written (up to its last byte that isn't
 	// $FF); RetroAchievements reads all of it
 	if (*data && id == RETRO_MEMORY_SAVE_RAM)
@@ -2246,6 +2371,8 @@ std::string NetplayRefusal()
 		return "Your game could not be put back after netplay: close it and open it again.";
 	if (ra::HardcoreActive())
 		return "Hardcore mode is on: turn it off in the pause menu to play over the network.";
+	if (!Gx())
+		return "Netplay is not available for 32X games."; // 2.5.0: its exactness work is Genesis Plus GX's (fe_netid.c)
 	return "";
 }
 
@@ -2373,14 +2500,14 @@ FrameResult RunFrame()
 		if (!g.rewind.empty())
 		{
 			const std::vector<uint8_t>& s = g.rewind.back();
-			retro_unserialize(s.data(), s.size());
+			C().unserialize(s.data(), s.size());
 			g.rewind_bytes -= s.size();
 			g.rewind.pop_back();
 			back = true;
 			g.rewound = true;
 		}
 		g.mute = true;
-		retro_run();
+		C().run();
 		g.mute = false;
 		g.in.clear();
 		// 2.4.0: nothing left to go back to: the frame ran forward, and RetroAchievements sees it as any other -- after
@@ -2398,7 +2525,7 @@ FrameResult RunFrame()
 		{
 			g.mute = g.turbo;
 			const double t0 = Now();
-			retro_run();
+			C().run();
 			core_ms += (Now() - t0) * 1000.0;
 			if (!g.turbo)
 				g_perf.emu_frames += 1.0;

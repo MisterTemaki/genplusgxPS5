@@ -50,6 +50,7 @@ const SystemInfo kSystems[size_t(System::Count)] = {
 	{"sms", "Master System", "Sega_-_Master_System_-_Mark_III", Family::Sms, "MasterSystem"},
 	{"gg", "Game Gear", "Sega_-_Game_Gear", Family::Gg, "GameGear"},
 	{"sg", "SG-1000", "Sega_-_SG-1000", Family::Sms, "SG1000"},
+	{"32x", "32X", "Sega_-_32X", Family::S32x, "32X"},
 };
 
 struct ExtSys
@@ -57,11 +58,12 @@ struct ExtSys
 	const char* ext;
 	System sys;
 };
-// What the shelf lists (Genesis Plus GX's libretro extensions; .bin is a Mega Drive ROM, discs are .cue/.chd/.iso).
+// What the shelf lists (Genesis Plus GX's libretro extensions; .bin is a Mega Drive ROM, discs are .cue/.chd/.iso; 2.5.0:
+// .32x, PicoDrive's).
 const ExtSys kExts[] = {
 	{".md", System::Md}, {".gen", System::Md}, {".smd", System::Md}, {".bin", System::Md}, {".mdx", System::Md},
 	{".cue", System::SegaCd}, {".chd", System::SegaCd}, {".iso", System::SegaCd},
-	{".sms", System::Sms}, {".gg", System::Gg}, {".sg", System::Sg},
+	{".sms", System::Sms}, {".gg", System::Gg}, {".sg", System::Sg}, {".32x", System::S32x},
 };
 
 uint32_t Crc(const uint8_t* p, size_t n)
@@ -607,6 +609,8 @@ System GuessSystemFromFolder(const std::string& path)
 		for (char c : name)
 			if (isalnum(uint8_t(c)))
 				key += char(tolower(uint8_t(c)));
+		if (key.find("32x") != std::string::npos)
+			return System::S32x;
 		if (key.find("gamegear") != std::string::npos || key == "gg")
 			return System::Gg;
 		if (key.find("mastersystem") != std::string::npos || key.find("markiii") != std::string::npos || key == "sms")
@@ -678,14 +682,15 @@ void Walk(const std::string& dir, int depth, bool usb, bool net, std::vector<Gam
 }
 
 // A ROM no name or CRC identified keeps its header's title for the cover and border lookup (Snes9x PS5 2.7's HeaderHint).
-// Cached like the CRC (under the path plus "|hdr", with the size and mtime), so each such ROM is opened once:
-// "size\tmtime\tTITLE\tJAPAN" or "...\tnone".
+// Cached like the CRC (under the path plus "|hdr2", with the size and mtime), so each such ROM is opened once:
+// "size\tmtime\tTITLE\tJAPAN\tMARS" or "...\tnone" (2.5.0: MARS 1 for a 32X game's header, with an empty TITLE when the
+// header has none; "|hdr2" so that 2.4.0's "|hdr" lines, which don't say, are read again).
 void LoadHeaderHint(CrcCache& cache, GameInfo& g)
 {
 	struct stat st = {};
 	if (stat(g.path.c_str(), &st) != 0)
 		return;
-	const std::string key = g.path + "|hdr";
+	const std::string key = g.path + "|hdr2";
 	char stamp[64];
 	snprintf(stamp, sizeof(stamp), "%lld\t%lld\t", (long long)st.st_size, (long long)st.st_mtime);
 	std::string val;
@@ -706,14 +711,33 @@ void LoadHeaderHint(CrcCache& cache, GameInfo& g)
 		if (g.on_network)
 			return;
 		romheader::Info info;
-		val = ReadRomHeader(g.path, g.system, &info) ? info.title + "\t" + (info.japan() ? "1" : "0") : "none";
+		const bool titled = ReadRomHeader(g.path, g.system, &info);
+		val = titled ? info.title + "\t" + (info.japan() ? "1" : "0") + "\t" + (info.mars ? "1" : "0")
+			: info.mars ? "\t0\t1"
+					   : "none";
 		cache.Put(key, stamp + val);
 	}
 	const size_t tab = val.find('\t');
 	if (tab == std::string::npos)
 		return;
 	g.header_title = val.substr(0, tab);
-	g.header_japan = val.compare(tab + 1, std::string::npos, "1") == 0;
+	const size_t tab2 = val.find('\t', tab + 1);
+	g.header_japan = val.compare(tab + 1, tab2 == std::string::npos ? std::string::npos : tab2 - tab - 1, "1") == 0;
+	g.header_mars = tab2 != std::string::npos && val.compare(tab2 + 1, std::string::npos, "1") == 0;
+}
+
+// 2.5.0: a 32X ROM named like a Mega Drive one (.bin, .md...) is a 32X game on the shelf as it is at load
+// (fe_emu.cpp's Has32xHeader): its CRC is a No-Intro 32X dump's, or its header is a 32X game's (and then the 32X extra
+// table may name its dump). The 32X names are tried only by CRC, or for the few names No-Intro gives a Mega Drive and a
+// 32X game alike, after the header ("Primal Rage (USA, Europe)"): a Mega Drive game's file name never makes it a 32X
+// game.
+bool IsMarsRom(const GameInfo& g)
+{
+	if (g.on_network)
+		return false; // not opened during the scan (NetNaming goes by the CRC)
+	romheader::Info info;
+	ReadRomHeader(g.path, System::Md, &info); // (the 32X's mark is read whether or not the header has a title)
+	return info.mars;
 }
 
 // Names one game, in the order fe_games.h describes: its file name, its CRC, the file name loosely; a ROM none of that
@@ -723,6 +747,16 @@ void NameGame(CrcCache& cache, GameInfo& g)
 {
 	System found = g.system;
 	g.nointro = gamedb::Exact(g.system, g.file_base, &found);
+	if (!g.nointro.empty() && g.system == System::Md)
+	{
+		System other = System::S32x;
+		const std::string mars = gamedb::Exact(System::S32x, g.file_base, &other);
+		if (!mars.empty() && IsMarsRom(g))
+		{
+			g.nointro = mars;
+			found = System::S32x;
+		}
+	}
 	uint32_t whole = 0, body = 0;
 	bool have_crc = false;
 	if (g.nointro.empty())
@@ -739,6 +773,8 @@ void NameGame(CrcCache& cache, GameInfo& g)
 			g.nointro = gamedb::ByCrc(g.system, whole, &found);
 			if (g.nointro.empty() && body != whole)
 				g.nointro = gamedb::ByCrc(g.system, body, &found);
+			if (g.nointro.empty() && g.system == System::Md) // a 32X dump named .bin/.md (2.5.0)
+				g.nointro = gamedb::ByCrc(System::S32x, whole, &found);
 			g.name_by_crc = !g.nointro.empty();
 		}
 	}
@@ -755,6 +791,13 @@ void NameGame(CrcCache& cache, GameInfo& g)
 				g.crc_name = gamedb::ByExtraCrc(g.system, body);
 		}
 		LoadHeaderHint(cache, g);
+		if (g.header_mars && g.system == System::Md)
+		{
+			// (2.5.0) a 32X ROM no list names: its dump's name from the 32X extra table, if it has one
+			g.system = System::S32x;
+			if (g.crc_name.empty() && have_crc)
+				g.crc_name = gamedb::ByExtraCrc(System::S32x, whole);
+		}
 	}
 	g.title = g.nointro.empty() ? g.file_base : gamedb::Title(g.nointro);
 	g.region = gamedb::Region(g.nointro);
@@ -791,6 +834,7 @@ const char* FamilyName(Family f)
 		case Family::SegaCd: return "Sega CD";
 		case Family::Sms: return "Master System";
 		case Family::Gg: return "Game Gear";
+		case Family::S32x: return "32X";
 		default: return "?";
 	}
 }
@@ -1505,8 +1549,9 @@ bool ReadRomHeader(const std::string& path, System system, romheader::Info* info
 		fclose(f);
 		return ok;
 	}
-	if (system != System::Md)
-		return false; // the Master System's, the Game Gear's and the SG-1000's headers have no title
+	if (system != System::Md && system != System::S32x)
+		return false; // the Master System's, the Game Gear's and the SG-1000's headers have no title (a 32X game has a Mega
+		              // Drive header: "SEGA 32X")
 	if (IsArchiveExt(ext))
 	{
 		std::string inner;

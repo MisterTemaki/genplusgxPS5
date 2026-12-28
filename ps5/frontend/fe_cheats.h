@@ -2,7 +2,7 @@
 // 2.7 reload when the file changes).
 //
 // Where they come from: libretro cheat files (.cht, fe_chtfile.h) in /data/genplus/cheats:
-//   1. cheats/<system>/<game>.cht (<system> = MegaDrive, SegaCD, MasterSystem, GameGear, SG1000; <game> = the ROM's
+//   1. cheats/<system>/<game>.cht (<system> = MegaDrive, SegaCD, MasterSystem, GameGear, SG1000, 32X; <game> = the ROM's
 //      file name): the game's own file -- the cheat manager writes it when a cheat is switched on or off;
 //   2. otherwise the best match by name (fe::cht::Best: the ROM's name, or its No-Intro / Redump name) among the files
 //      in cheats/<system>/, cheats/, cheats/<libretro-database folder>/ ("Sega - Mega Drive - Genesis", "Sega -

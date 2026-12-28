@@ -25,6 +25,8 @@ struct Info
     std::string title;         // the title to look up: overseas, or domestic for a Japan-only game; printable ASCII
     std::string other;         // the other one, when it is text and differs; "" otherwise
     uint8_t country = 0xFF;    // 0: Japan only; 1: any other region set
+    bool mars = false;         // 2.5.0: a 32X game ("MARS CHECK MODE" at $3C0, which the 32X's boot code checks; a plain
+                               // dump only, as PicoDrive loads it). Set by ReadCart even when it finds no title.
     bool japan() const { return country == 0; }
 };
 // Fills out with n bytes at offset; false if the image has fewer.
@@ -84,6 +86,9 @@ inline bool Parse(const uint8_t* h, Info* out)
 // way is tried, as file names do not say which it is.
 inline bool ReadCart(const Reader& rd, uint64_t total, Info* out)
 {
+    // the 32X's mark, checked as the load checks it (fe_emu.cpp's Has32xHeader), whatever the title
+    uint8_t mars[15];
+    out->mars = rd(0x3C0, mars, sizeof(mars)) && std::memcmp(mars, "MARS CHECK MODE", sizeof(mars)) == 0;
     uint8_t h[512];
     if (rd(0, h, sizeof(h)) && Parse(h, out)) return true;
     if ((total == 0 || total >= 512 + 512) && rd(512, h, sizeof(h)) && Parse(h, out)) return true;

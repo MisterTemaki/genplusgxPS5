@@ -994,7 +994,8 @@ void GameStarted(const std::string& rom_path, const std::vector<uint8_t>* unpack
 	const double t0 = Now();
 	const unsigned char* sector0 = nullptr;
 	unsigned sector0_size = 0;
-	const bool disc = fe_racore_disc(&sector0, &sector0_size) != 0;
+	// (2.5.0: only a Sega CD game's: Genesis Plus GX's last disc stays in its memory while PicoDrive runs a 32X game)
+	const bool disc = emu::GameIsSegaCd() && fe_racore_disc(&sector0, &sector0_size) != 0;
 	const char* what = disc ? " (Sega CD disc)" : unpacked ? " (the ROM in the archive)" : "";
 	if (disc)
 	{

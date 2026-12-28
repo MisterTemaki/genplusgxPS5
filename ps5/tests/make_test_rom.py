@@ -5,7 +5,9 @@ Each ROM shows a red backdrop; while the pad's Cross button is held -- Mega Driv
 button 1 with the port's mapping -- the backdrop turns green. So a de-tiled flip shows whether the whole chain
 works: the core's CPU and video for that system, the port's scaler and tiler, and the pad -> core input mapping.
 
-    make_test_rom.py out.<md|gen|bin|sms|gg> [ntsc|pal|sram|mdplus|cdbios|cheat|cdbioscheat]
+    make_test_rom.py out.<md|gen|bin|sms|gg|32x> [ntsc|pal|sram|mdplus|cdbios|cheat|cdbioscheat]
+
+32x (2.5.0, PicoDrive): the 68000 and both SH-2s: blue over the top half, red below (green while Cross is held).
 
 mdplus: a Mega Drive ROM that asks an MD+ (MegaSD) for CD track 2, looped (tests/make_test_cd.py's tones).
 cdbios: a stand-in Sega CD BIOS (save it as bios/bios_CD_U.bin): the picture as above, and the RAM cartridge's
@@ -286,6 +288,201 @@ def gg(ramcolor=False):
     return bytes(rom)
 
 
+class Sh2:
+    """A tiny SH-2 assembler (big endian, 16-bit instructions) for the 32X test program: labels, PC-relative literals
+    and the few instructions it uses."""
+
+    def __init__(self, base):
+        self.base = base
+        self.items = []  # (kind, ...)
+
+    def op(self, word):
+        self.items.append(("op", word))
+
+    def label(self, name):
+        self.items.append(("label", name))
+
+    def ref(self, kind, rn, name):  # "movl"/"movw" @(disp,PC),Rn; "bf"/"bt"/"bra" label
+        self.items.append((kind, rn, name))
+
+    def align4(self):
+        self.items.append(("align4",))
+
+    def long(self, value):
+        self.items.append(("long", value))
+
+    def word(self, value):
+        self.items.append(("word", value))
+
+    def build(self):
+        labels, pc = {}, self.base
+        for it in self.items:
+            if it[0] == "label":
+                labels[it[1]] = pc
+            elif it[0] == "align4":
+                pc = (pc + 3) & ~3
+            elif it[0] == "long":
+                pc += 4
+            else:
+                pc += 2
+        out, pc = bytearray(), self.base
+        for it in self.items:
+            kind = it[0]
+            if kind == "label":
+                continue
+            if kind == "align4":
+                while pc & 3:
+                    out += b"\x00\x09"  # nop
+                    pc += 2
+                continue
+            if kind == "long":
+                out += struct.pack(">I", it[1])
+                pc += 4
+                continue
+            if kind == "word" or kind == "op":
+                out += struct.pack(">H", it[1])
+                pc += 2
+                continue
+            target = labels[it[2]]
+            if kind == "movl":
+                disp = (target - ((pc & ~3) + 4)) // 4
+                assert target % 4 == 0 and 0 <= disp <= 255, (it, disp)
+                word = 0xD000 | (it[1] << 8) | disp
+            elif kind == "movw":
+                disp = (target - (pc + 4)) // 2
+                assert 0 <= disp <= 255, (it, disp)
+                word = 0x9000 | (it[1] << 8) | disp
+            elif kind in ("bf", "bt"):
+                disp = (target - (pc + 4)) // 2
+                assert -128 <= disp <= 127, (it, disp)
+                word = (0x8B00 if kind == "bf" else 0x8900) | (disp & 0xFF)
+            elif kind == "bra":
+                disp = (target - (pc + 4)) // 2
+                assert -2048 <= disp <= 2047, (it, disp)
+                word = 0xA000 | (disp & 0xFFF)
+            else:
+                raise ValueError(kind)
+            out += struct.pack(">H", word)
+            pc += 2
+        return bytes(out)
+
+
+def s32x():
+    # 32X (2.5.0, PicoDrive): the 68000 starts the 32X (adapter control: FM, RES, ADEN) and then, from the 32X's cartridge
+    # window ($880000), puts the pad's B into communication port 6 ($A1512C) every pass. The master SH-2 (started by the
+    # 32X's boot code at the header's $3E0 address) draws a packed-pixel frame: the top 112 lines palette colour 1
+    # (blue), the rest colour 2, which it keeps red, or green while port 6 says B is held. So a de-tiled flip shows
+    # blue over red (green while Cross is held): both CPUs, the 32X frame buffer and palette, and the pad. The PSG plays
+    # a 998.7 Hz square wave on both channels: the sound. For RetroAchievements the 68000 also keeps B in its RAM's word
+    # $FF0010 (1 while held) and the master SH-2 writes $5A5A to the 32X's SDRAM at $06000100 (RA $010100, $010101).
+    MOV_I = lambda n, imm: 0xE000 | (n << 8) | (imm & 0xFF)
+    MOVW_ST = lambda n, m: 0x2001 | (n << 8) | (m << 4)        # mov.w Rm,@Rn
+    ADD_I = lambda n, imm: 0x7000 | (n << 8) | (imm & 0xFF)
+    DT = lambda n: 0x4010 | (n << 8)
+    R0_DISP_RN = lambda n, disp: 0x8100 | (n << 4) | (disp // 2)  # mov.w R0,@(disp,Rn)
+    R0_GBR_ST = lambda disp: 0xC100 | (disp // 2)               # mov.w R0,@(disp,GBR)
+    GBR_LD_R0 = lambda disp: 0xC500 | (disp // 2)               # mov.w @(disp,GBR),R0
+    TST_I = lambda imm: 0xC800 | imm
+    NOP = 0x0009
+
+    a = Sh2(0x02000800)
+    a.ref("movl", 1, "fb")           # r1 = frame buffer: the line table
+    a.ref("movw", 3, "w100")         # lines 0..111: the line at word $100
+    a.op(MOV_I(5, 112))
+    a.label("la"); a.op(MOVW_ST(1, 3)); a.op(ADD_I(1, 2)); a.op(DT(5)); a.ref("bf", 0, "la")
+    a.ref("movw", 3, "w200")         # lines 112..223: the line at word $200
+    a.op(MOV_I(5, 112))
+    a.label("lb"); a.op(MOVW_ST(1, 3)); a.op(ADD_I(1, 2)); a.op(DT(5)); a.ref("bf", 0, "lb")
+    a.ref("movl", 1, "fb200")        # word $100: 320 pixels of colour 1
+    a.ref("movw", 3, "w0101")
+    a.ref("movw", 5, "w160")
+    a.label("lc"); a.op(MOVW_ST(1, 3)); a.op(ADD_I(1, 2)); a.op(DT(5)); a.ref("bf", 0, "lc")
+    a.ref("movl", 1, "fb400")        # word $200: 320 pixels of colour 2
+    a.ref("movw", 3, "w0202")
+    a.ref("movw", 5, "w160")
+    a.label("ld"); a.op(MOVW_ST(1, 3)); a.op(ADD_I(1, 2)); a.op(DT(5)); a.ref("bf", 0, "ld")
+    a.ref("movl", 1, "pal")          # the palette: 1 blue, 2 red
+    a.ref("movw", 0, "blue"); a.op(R0_DISP_RN(1, 2))
+    a.ref("movw", 0, "red"); a.op(R0_DISP_RN(1, 4))
+    a.ref("movl", 6, "sdram")        # $5A5A in the SDRAM (through the cache-through address)
+    a.ref("movw", 7, "w5a5a"); a.op(MOVW_ST(6, 7))
+    a.op(MOV_I(0, 1)); a.op(R0_GBR_ST(0x10A))  # frame buffer select 1: shown now (blank mode)
+    a.op(MOV_I(0, 1)); a.op(R0_GBR_ST(0x100))  # bitmap mode: packed pixel
+    a.label("main")
+    a.op(GBR_LD_R0(0x2C))            # communication port 6, from the 68000
+    a.op(TST_I(1))
+    a.ref("bt", 0, "notheld")
+    a.ref("movw", 0, "green")
+    a.ref("bra", 0, "store"); a.op(NOP)
+    a.label("notheld")
+    a.ref("movw", 0, "red")
+    a.label("store")
+    a.op(R0_DISP_RN(1, 4))
+    a.ref("bra", 0, "main"); a.op(NOP)
+    a.label("slave")                 # the slave SH-2 waits
+    a.ref("bra", 0, "slave"); a.op(NOP)
+    a.align4()
+    a.label("fb"); a.long(0x24000000)
+    a.label("fb200"); a.long(0x24000200)
+    a.label("fb400"); a.long(0x24000400)
+    a.label("pal"); a.long(0x20004200)
+    a.label("sdram"); a.long(0x26000100)
+    for name, v in (("w100", 0x100), ("w200", 0x200), ("w0101", 0x0101), ("w0202", 0x0202), ("w160", 160), ("w5a5a", 0x5A5A),
+                    ("blue", 0x7C00), ("red", 0x001F), ("green", 0x03E0)):
+        a.label(name); a.word(v)
+    sh2 = a.build()
+    slave = 0x02000800 + sh2.index(struct.pack(">HH", 0xAFFE, NOP))  # bra <self>; nop
+
+    m68k = bytes.fromhex(
+        "46FC2700"          # move.w #$2700,sr
+        "33FC800300A15100"  # move.w #$8003,$A15100   FM (the SH-2s own the 32X video), RES off, ADEN: the 32X on
+        "4EF900880312"      # jmp $880312             on, from the 32X's cartridge window
+        # $312:
+        "41F900C00004"      # lea $C00004,a0      VDP control
+        "30BC8004"          # move.w #$8004,(a0)  mode 1
+        "30BC8144"          # move.w #$8144,(a0)  mode 2: display on, mode 5
+        "13FC004000A10009"  # move.b #$40,$A10009 port A: TH is an output
+        # the PSG's tone 0 at 3579545 / (32 * 112) = 998.7 Hz, full volume (the sound, through PicoDrive)
+        "13FC008000C00011"  # move.b #$80,$C00011  tone 0, period's low 4 bits: 0
+        "13FC000700C00011"  # move.b #$07,$C00011  its high 6 bits: 7 (112)
+        "13FC009000C00011"  # move.b #$90,$C00011  volume 0: loudest
+        # loop:
+        "13FC004000A10003"  # move.b #$40,$A10003 TH high
+        "4E714E71"          # nop; nop
+        "103900A10003"      # move.b $A10003,d0
+        "7200"              # moveq #0,d1
+        "08000004"          # btst #4,d0          B (0 = pressed)
+        "6602"              # bne.s write
+        "7201"              # moveq #1,d1
+        # write:
+        "33C100A1512C"      # move.w d1,$A1512C   communication port 6
+        "33C100FF0010"      # move.w d1,$FF0010   and the 68000's RAM (RetroAchievements)
+        "6000"              # bra.s loop (its displacement set below)
+    )
+    assert m68k[0x12:0x18] == bytes.fromhex("41F900C00004")
+    loop = m68k.index(bytes.fromhex("13FC004000A10003"))  # offset of "loop" in m68k
+
+    m68k = m68k[:-1] + bytes([(loop - len(m68k)) & 0xFF])
+    rom = bytearray([0xFF] * 0x20000)
+    struct.pack_into(">II", rom, 0, 0x00FFFE00, 0x00000300)
+    for v in range(2, 64):
+        struct.pack_into(">I", rom, v * 4, 0x00000300)
+    rom[0x100:0x200] = b" " * 0x100
+    rom[0x100:0x110] = b"SEGA 32X        "
+    rom[0x120:0x150] = b"GENESIS PLUS GX PS5 32X TEST".ljust(48)
+    rom[0x150:0x180] = b"GENESIS PLUS GX PS5 32X TEST".ljust(48)
+    rom[0x180:0x18E] = b"GM 00000000-00"
+    struct.pack_into(">II", rom, 0x1A0, 0, len(rom) - 1)
+    struct.pack_into(">II", rom, 0x1A8, 0xFF0000, 0xFFFFFF)
+    rom[0x1F0:0x1F3] = b"JUE"
+    rom[0x300:0x300 + len(m68k)] = m68k
+    # the 32X header: no initial data to copy (the SH-2 code runs from the cartridge), the start addresses, the VBRs
+    rom[0x3C0:0x3D0] = b"MARS CHECK MODE "
+    struct.pack_into(">8I", rom, 0x3D0, 0, 0, 0, 0, 0x02000800, slave, 0x02000000, 0x02000000)
+    rom[0x800:0x800 + len(sh2)] = sh2
+    return bytes(rom)
+
+
 def main():
     out = sys.argv[1]
     region = sys.argv[2] if len(sys.argv) > 2 else "ntsc"
@@ -305,9 +502,11 @@ def main():
             return md_netplay()
         if region == "ra":
             return md_ra()
+        if region == "s32x":
+            return s32x()  # a 32X ROM named like a Mega Drive one (2.5.0)
         return md(region)
     cheat = region == "cheat"
-    data = {"md": mega, "gen": mega, "bin": mega, "sms": lambda: sms(cheat), "gg": lambda: gg(cheat)}[ext]()
+    data = {"md": mega, "gen": mega, "bin": mega, "sms": lambda: sms(cheat), "gg": lambda: gg(cheat), "32x": s32x}[ext]()
     with open(out, "wb") as f:
         f.write(data)
     print(f"wrote {out} ({ext}, {region}, {len(data)} bytes)")

@@ -16,6 +16,7 @@ SYSTEMS = [
     ("sms", "no-intro/Sega - Master System - Mark III.dat"),
     ("gg", "no-intro/Sega - Game Gear.dat"),
     ("sg", "no-intro/Sega - SG-1000.dat"),
+    ("32x", "no-intro/Sega - 32X.dat"),  # 2.5.0 (PicoDrive)
 ]
 
 GAME = re.compile(r'^game \(\s*$')

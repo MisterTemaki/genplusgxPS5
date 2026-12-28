@@ -16,6 +16,11 @@
 
 struct retro_memory_map;
 
+namespace core
+{
+struct Api;
+}
+
 namespace emu
 {
 // The choices the settings menu offers.
@@ -68,6 +73,9 @@ void CloseGame(); // writes the battery save and ends the game
 bool GameLoaded();
 std::string GameName(); // the file name without its extension
 std::string SystemName(); // "Mega Drive", "Sega CD"... of the running game
+// 2.5.0: the running game is a Sega CD one, and the core it runs on (fe_core.h; Genesis Plus GX when no game runs)
+bool GameIsSegaCd();
+const core::Api& Core();
 
 // Settings from fe::Config() -> the core's options and the frontend's picture/sound settings.
 void ApplySettings();

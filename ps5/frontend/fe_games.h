@@ -35,6 +35,7 @@ enum class System : uint8_t
 	Sms, // Master System / Mark III
 	Gg, // Game Gear
 	Sg, // SG-1000
+	S32x, // 32X (2.5.0: run by PicoDrive, the app's second core)
 	Count
 };
 
@@ -46,6 +47,7 @@ enum class Family : uint8_t
 	SegaCd,
 	Sms, // Master System, SG-1000
 	Gg,
+	S32x, // 2.5.0 (last: the shelf's tab is kept by number)
 	Count
 };
 
@@ -60,7 +62,8 @@ struct SystemInfo
 const SystemInfo& Info(System s);
 const char* FamilyName(Family f); // "All games", "Mega Drive", "Sega CD"...
 
-// Creates roms/<folder>, covers/<folder> and borders/<folder> for every system (MegaDrive, SegaCD, MasterSystem, GameGear, SG1000)
+// Creates roms/<folder>, covers/<folder> and borders/<folder> for every system (MegaDrive, SegaCD, MasterSystem, GameGear, SG1000,
+// 32X)
 // and moves covers cached by an older build ("md - <name>.png" in covers/) into their system's folder.
 void PrepareFolders();
 
@@ -84,6 +87,7 @@ struct GameInfo
 	std::string crc_name; // the name the ROM's CRC has in the extra table (a translation, a hack), "" if none
 	std::string header_title; // the ROM header's title, only for a ROM no name identified; "" otherwise
 	bool header_japan = false; // that header says Japan only
+	bool header_mars = false; // 2.5.0: that header is a 32X game's (fe_romheader.h): a .bin/.md 32X ROM no name identified
 };
 
 // The table built into the app.

@@ -63,8 +63,9 @@ const SystemInfo& Info(System s)
 		{"sms", "Master System", "Sega_-_Master_System_-_Mark_III", Family::Sms, "MasterSystem"},
 		{"gg", "Game Gear", "Sega_-_Game_Gear", Family::Gg, "GameGear"},
 		{"sg", "SG-1000", "Sega_-_SG-1000", Family::Sms, "SG1000"},
+		{"32x", "32X", "Sega_-_32X", Family::S32x, "32X"},
 	};
-	return systems[size_t(s) < 5 ? size_t(s) : 0];
+	return systems[size_t(s) < 6 ? size_t(s) : 0];
 }
 
 // The real matcher is MatchArtName over the pack's names (fe_covers.cpp); here a name is matched when it is the game's

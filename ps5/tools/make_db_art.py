@@ -37,6 +37,7 @@ SYSTEMS = [
     ("sms", "Sega Master System"),
     ("gg", "Sega Game Gear"),
     ("sg", "Sega SG-1000"),
+    ("32x", "Sega 32X"),  # 2.5.0 (PicoDrive)
 ]
 HASHEOUS = "https://hasheous.org/api/v1/Dumps/platforms/"
 ARCHIVE = re.compile(r"\.(zip|7z|rar|gz)$", re.I)

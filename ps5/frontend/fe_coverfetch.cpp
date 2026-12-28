@@ -128,7 +128,7 @@ bool SafeCoverFile(const std::string& f)
 {
 	// "<system folder>/<name>.png": one of the systems' folders (fe_games.cpp's kSystems), then a name with no
 	// folder part, so no way out of the covers folder
-	static const char* const kFolders[] = {"MegaDrive", "SegaCD", "MasterSystem", "GameGear", "SG1000"};
+	static const char* const kFolders[] = {"MegaDrive", "SegaCD", "MasterSystem", "GameGear", "SG1000", "32X"};
 	const size_t slash = f.find('/');
 	if (slash == std::string::npos || f.find('\0') != std::string::npos)
 		return false;

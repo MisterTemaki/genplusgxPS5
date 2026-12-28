@@ -22,6 +22,7 @@ SOURCES = [
     ("sms", "Sega_-_Master_System_-_Mark_III"),
     ("gg", "Sega_-_Game_Gear"),
     ("sg", "Sega_-_SG-1000"),
+    ("32x", "Sega_-_32X"),  # 2.5.0 (PicoDrive)
 ]
 GITHUB = "https://github.com/libretro-thumbnails/"
 FOLDER = "Named_Boxarts/"

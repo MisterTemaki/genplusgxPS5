@@ -5,7 +5,7 @@
 //   default.png               optional: for a game with no border of its own (any system)
 //   default.ini               optional: its settings
 //   <system>/default.png      optional: the same, for one system's games (<system>: MegaDrive, SegaCD, MasterSystem,
-//                             GameGear, SG1000, the folders of roms/ and covers/); <system>/default.ini its settings
+//                             GameGear, SG1000, 32X, the folders of roms/ and covers/); <system>/default.ini its settings
 //   <system>/<name>.png       a border for one game; The Bezel Project's bezels (GameBezels/<system>/*.png) work as they are,
 //                             and the ones the app downloads land here under The Bezel Project's own name
 //   <system>/<name>.ini       optional, same name; keys: window=x,y,w,h (at least 480x270; use this window instead of

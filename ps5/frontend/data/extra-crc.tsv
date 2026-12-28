@@ -1,6 +1,256 @@
 # Genesis Plus GX PS5: Sega dumps No-Intro and Redump do not list (fan translations, hacks, homebrew, other dump
 # sets), by ROM CRC32, fetched 2026-10-22, made by tools/make_extra_crc.py from: hacks/Sega - Mega Drive - Genesis, tosec/Sega - Mega Drive - Genesis, homebrew/Sega - Mega Drive - Genesis, lost-level-archive/Sega - Mega Drive - Genesis, Hasheous Sega Mega Drive _ Genesis, hacks/Sega - Master System - Mark III, tosec/Sega - Master System - Mark III, Hasheous Sega Master System, hacks/Sega - Game Gear, tosec/Sega - Game Gear, lost-level-archive/Sega - Game Gear, Hasheous Sega Game Gear, tosec/Sega - SG-1000, Hasheous Sega SG-1000.
+# 2.5.0: the 32X rows added from tosec/Sega - 32X (libretro-database a5a2ece) and Hasheous Sega 32X, fetched 2026-12-28 (its BIOS and the Sega CD 32X discs' files left out, as make_extra_crc.py now does).
 # system<TAB>CRC32<TAB>the dump's own name: only the art matcher reads it. No-Intro names are in nointro.tsv.
+32x	007CD5F2	Switching CRAM Palettes Demo (2004)(DevSter)(PD)
+32x	02933D44	Star Wars Arcade
+32x	02D37B32	Hot Chick Demo - No SH2s - For Hardware (2004)(DevSter)(PD)
+32x	030C6AB9	Question, The v0.1.1 (2017-10-27)(haroldo-ok)
+32x	03F9F674	DevSter Owns! Text Demo (32X) (PD)
+32x	061C0CF2	Zaxxon's Motherbase
+32x	067E780B	Star Wars Arcade (32X) (U) [b1]
+32x	06D6DEF2	Darxide (Europe)[f NTSC GhostlyDark]
+32x	07CA988E	STARTREK
+32x	08F601E1	Mars Sample Program - Egypt (32X) (JU) [b1]
+32x	0A075812	Motocross Championship
+32x	0B58F6A5	36 Great Holes Starring Fred Couples (1994-11-23)(Sega)(beta)
+32x	0CF4681E	BC Racers 32X (W) [c][!]
+32x	0E320AE8	240p Test Suite (World) (Program) (Aftermarket) (Unl)
+32x	102678B3	Doom
+32x	10D4A078	Star Wars Arcade
+32x	118A011C	Star Wars Arcade
+32x	12991053	Doom
+32x	1344F08B	Zaxxon's Motherbase
+32x	14F43E14	Knuckles' Chaotix
+32x	150A0DFD	Star Wars Arcade
+32x	1559541E	36 Great Holes Starring Fred Couples (1994-11-05)(Sega)(beta)
+32x	158DF635	Mortal Kombat II [T Rus_Pirates]
+32x	19F8FA8F	Super-X Raycasting Engine Test 2 by Fonzie (32X) (PD)
+32x	1A80522C	32X Fire (2008-09)(mic)(PD)
+32x	1B394D4F	Rotating Pixel Skipping XOR Palette Demo by DevSter (32X) (PD)
+32x	1C4C13F3	Virtua Fighter
+32x	1FC578D0	Surgical Strike (1996-01)(Sega)(BR)(en)
+32x	20C49183	Motocross Championship
+32x	20FAF0C3	Zaxxon's Motherbase
+32x	24057310	Stellar Assault
+32x	2565DAEA	Mortal Kombat 2 [T Rus_NewGame]
+32x	25BDDE61	Stellar Assault
+32x	26522E04	Virtua Racing Deluxe (32X) (E) [b1]
+32x	2812D4FE	Double Symbol v1.35 (2019-12-30)(T-Arts Studio)(RU)(en)
+32x	294829DC	Darxide (Europe)[h]
+32x	2AF60167	Metal Head (32X) (E) (M2) [b1]
+32x	2C2DC4DF	Motocross Championship
+32x	2C65FA40	Space Harrier
+32x	2D09B919	Doom
+32x	2EA0FF81	Metal Head
+32x	2ECE26DB	36 Great Holes Starring Fred Couples (1994-11-26)(Sega)(beta)
+32x	31F9A178	Shymmer (2013-11)(Mic)
+32x	323C2935	36 Great Holes Starring Fred Couples (1994-12-02)(Sega)(beta)
+32x	3302B1A1	Metal Head
+32x	3316C17B	Super-X Raycasting Engine Test 1 by Fonzie (32X) (PD)
+32x	34BF7C6D	36 Great Holes Starring Fred Couples (1994-12-13)(Sega)(beta)
+32x	34C6A769	Star Wars Arcade
+32x	36A294E0	Knuckles' Chaotix
+32x	36B1708E	36 Great Holes Starring Fred Couples (1994-11-07)(Sega)(beta)
+32x	37A79C9C	36 Great Holes Starring Fred Couples (1994-10-26)(Sega)(beta)
+32x	37F78D3D	Motocross Championship
+32x	385ED8C7	Motocross Championship
+32x	3893DCFE	36 Great Holes Starring Fred Couples (1994-12-21)(Sega)(beta)
+32x	38A1863F	Amazing Spider-Man, The - Web of Fire
+32x	38D09772	36 Great Holes Starring Fred Couples (1994-11-28)(Sega)(beta)
+32x	38DD7411	Mars Sample Program - Gnu Sierra (32X) (JU) [b1]
+32x	398BCB98	Metal Head
+32x	3AE0E83B	DOOM 32X 24 Level Expansion v1.0 [h Doom]
+32x	3B88F987	Virtua Fighter
+32x	3D1D1191	Hot Chick Demo - Slow Spinning (2004)(DevSter)(PD)
+32x	3F30C0D2	36 Great Holes Starring Fred Couples (1994-12-03)(Sega)(beta)
+32x	41E2D54D	36 Great Holes Starring Fred Couples (1994-11-30)(Sega)(beta)
+32x	4307D738	Knuckles' Chaotix
+32x	44EA9F12	36 Great Holes Starring Fred Couples (Europe)[f NTSC GhostlyDark]
+32x	468AD032	Knuckles' Chaotix
+32x	46970275	Motocross Championship
+32x	46A88625	Virtua Fighter
+32x	476D29B0	Metal Head
+32x	4821DE9C	DOOM 32X 24 Level Expansion Addendum v1.1 [h Doom]
+32x	48399BC5	Doom RR
+32x	48CC1645	Tempo
+32x	48EF9EE9	Stellar Assault
+32x	495A7878	FIFA Soccer 96 (USA, Europe)[f NTSC GhostlyDark]
+32x	4E7AC3D4	Back and Forth Rotating XOR Palette by DevSter (32X) (PD)
+32x	4FFCF4B2	Galaxian - BasiEgaXorz Version (2000-12)(Devster)(PD)
+32x	5226EF71	36 Great Holes Starring Fred Couples (1994-11-10)(Sega)(beta)
+32x	527A6FEA	Mortal Kombat II Rev 199501 [f NTSC GhostlyDark]
+32x	5369D23F	Metal Head
+32x	542AD12E	32X Sample Program - PWM Sound Demo
+32x	5523EA78	Knuckles' Chaotix
+32x	56143998	Darxide 32X (E) [!]
+32x	57AFC1AC	Star Wars Arcade
+32x	5856082D	Zaxxon's Motherbase
+32x	58962105	Stellar Assault
+32x	59107472	Motocross Championship
+32x	5A9EBD70	Sword of the Apocalypse (World) (En,De,Es,Pt) (Demo) (Aftermarket) (Unl)
+32x	5BDBAAE1	Mars Sample Program - Texture Test (32X) (JU) [b1]
+32x	5BDD86D3	Star Wars Arcade
+32x	5FF9EAB9	Motocross Championship
+32x	6074F26C	Star Wars Arcade
+32x	60994C73	NBA Jam - Tournament Edition [h]
+32x	6182E821	Doom (Proto)
+32x	622A34A5	36 Great Holes Starring Fred Couples (1994-10-11)(Sega)(beta)
+32x	635B92F3	Blackthorne 32X (4) [!]
+32x	6364B44C	Virtua Racing Deluxe (Europe)[h]
+32x	63DB2FB0	Motocross Championship
+32x	646D5C47	Doom
+32x	6472BAE4	Soulstar X (USA) (Proto)[T-11505B-50]
+32x	665A6E96	WWF WrestleMania (1995)(Acclaim - Midway - Sculptured Software)[b]
+32x	6726C100	36 Great Holes Starring Fred Couples (1994-07-06)(Sega)(beta)
+32x	6A364BCE	Virtua Fighter
+32x	6B656643	Golf Magazine Presents - 36 Great Holes Starring Fred Couples
+32x	6C2176CA	CMD Download Cartridge
+32x	6D0775F3	Tempo
+32x	6E12D410	Motocross Championship
+32x	6E2BCC9F	Tempo
+32x	6E626839	Virtua Fighter (32X) (E) [b1]
+32x	6E99C291	Sonic in Chaotix (Japan, USA) (Hack) v1.2 JJFTails
+32x	6EBB3EDA	Virtua Racing Deluxe
+32x	6F1572F9	Doom RR
+32x	73B25607	Hot Chick Demo - Fast Spinning (2004)(DevSter)(PD)
+32x	7682FE72	Star Wars Arcade
+32x	76B8378C	After Burner Complete (Europe)
+32x	7960432A	Doom (Europe)[f NTSC GhostlyDark]
+32x	7A02C17B	Tempo
+32x	7B32E440	Knuckles' Chaotix
+32x	7B58141C	Cosmic Carnage
+32x	7B716175	Knuckles' Chaotix
+32x	7BFE49A3	Tempo
+32x	7C0587F6	Babe Picture Demo (2004)(Voltnov, Fonzie)(PD)
+32x	7D345252	32X Color (2008-09)(mic)(PD)
+32x	7DCC1C18	Doom
+32x	7EEC3665	Stellar Assault
+32x	7FCE8C27	Rotating No Background Fill XOR Palette Demo by DevSter (32X) (PD)
+32x	816B0CB4	32X Babe Picture by Fonzie (32X) (PD)
+32x	817B7656	Hot Chick Demo - Genesis VDP Overlay (2004)(DevSter)(PD)
+32x	83A9AC19	BC Racers [tr pt]
+32x	83C95D93	32X Cube (2008-09)(mic)(PD)
+32x	84251F0A	Green Rotating No Stretching XOR Palette Demo by DevSter (32X) (PD)
+32x	84800301	Chaotix Featuring Knuckles the Echidna (Europe)[h2]
+32x	86637AE4	Tempo
+32x	86A318DE	Virtua Racing Deluxe
+32x	87FBDBD7	Knuckles' Chaotix (32X) (E) [f1]
+32x	8ADB5F6E	After Burner Complete (Europe)[tr pt Nenhum][pt-br]
+32x	8B7BC8A4	Metal Head
+32x	8CFF5303	Surgical Strike (1996-01)(Sega)(BR)(en)
+32x	8D0713CE	36 Great Holes Starring Fred Couples (1994-11-21)(Sega)(beta)
+32x	8D1CBC38	36 Great Holes Starring Fred Couples (32X) (E) [b1]
+32x	8D757B51	Doom
+32x	8D8CF85C	Corpse Killer (1994)(Digital Pictures)(US)
+32x	8DF6401C	Virtua Fighter
+32x	8E7BFC7C	Star Wars Arcade
+32x	8F4F6479	Golf Magazine Presents - 36 Great Holes Starring Fred Couples
+32x	8F7260FB	Mars Check Program Version 1.0 (Set 1)
+32x	8FA32086	Golf Magazine Presents - 36 Great Holes Starring Fred Couples
+32x	90692A18	Zaxxon's Motherbase
+32x	91106A69	36 Great Holes Starring Fred Couples (1994-11-01)(Sega)(beta)
+32x	91CBF541	fuboy - A Gameboy Emulator (2009-01-23)(mic_)
+32x	938F4E1D	Hot Chick Demo - High Quality 15BPP (2004)(DevSter)(PD)
+32x	93D4B0A3	32X Qinter Demo by Fonzie (32X) (PD)
+32x	941351AA	Optimized Rotating XOR Palette Demo by DevSter (32X) (PD)
+32x	95469138	32X Test4 (19xx)(-)
+32x	955CF84A	Doom RR
+32x	9861E21F	Star Wars Arcade
+32x	98C25033	Rotating XOR Palette Demo by DevSter (32X) (PD)
+32x	99F38344	Virtua Racing Deluxe
+32x	9C5011B0	36 Great Holes Starring Fred Couples (1994-11-29)(Sega)(beta)
+32x	A0343749	Metal Head
+32x	A1EF9787	Zaxxon's Motherbase
+32x	A2EBC91C	Tempo
+32x	A48B5DE7	Chaotix Featuring Knuckles the Echidna (Europe)[f NTSC GhostlyDark]
+32x	A63B0636	36 Great Holes Starring Fred Couples (1994-12-14)(Sega)(beta)
+32x	A653A183	Star Wars Arcade
+32x	AA8010F1	Cosmic Carnage 32X (A) [!]
+32x	ABC3EB89	Doom
+32x	AC6CF708	Motocross Championship
+32x	AD3DA123	Mortal Kombat II Unlimited (Mortal Kombat 2 Hack) [T Rus]
+32x	ADFD5BC6	Zaxxon's Motherbase
+32x	AFF06BFF	Knuckles' Chaotix
+32x	AFF4D320	Virtua Fighter
+32x	B099E5F6	Knuckles' Chaotix
+32x	B0BB29EB	Star Wars Arcade
+32x	B2AE99F0	Kolibri [tr pt]
+32x	B554596F	Doom
+32x	B5E82F07	36 Great Holes Starring Fred Couples (1994-11-27)(Sega)(beta)
+32x	B8D9317C	Star Wars Arcade
+32x	B9AE1316	Doom
+32x	BA0A1108	Knuckles' Chaotix
+32x	BB712DB3	fuboy - A Gameboy Emulator (2009-01-31)(mic_ - Chilly Willy)
+32x	BCAF23FD	36 Great Holes Starring Fred Couples (1994-11-08)(Sega)(beta)
+32x	BDD512BD	OpenLara (2024-01-03)(XProger)(BSD-2)
+32x	BFE27F56	Cosmic Carnage
+32x	C00AF920	Star Wars Arcade
+32x	C073149F	36 Great Holes Starring Fred Couples (1994-12-19)(Sega)(beta)
+32x	C0869F7E	Motocross Championship (Europe)[f NTSC GhostlyDark]
+32x	C1630E9D	Mars Sample Program - Runlength Mode Test (32X) (JU) [b1]
+32x	C16AF4A3	Space Harrier (Europe)[tr pt]
+32x	C6428BB2	XOR Palette Demo - Red No Movement (2004)(DevSter)(PD)
+32x	C652C802	Motocross Championship
+32x	C65693AF	Zaxxon's Motherbase
+32x	C6867772	Cosmic Carnage
+32x	C6A8582B	Star Wars Arcade
+32x	C9E11BD7	Mars Sample Program - Egypt (32X) (JU) [b2]
+32x	CA0DE10E	Stellar Assault
+32x	CBD33FC7	36 Great Holes Starring Fred Couples (1994-10-17)(Sega)(beta)
+32x	CBD3FC56	Virtua Hamster (USA) (Proto)
+32x	CBF2F87E	Hot Chick Demo - VDP Mode 2 (2004)(DevSter)(PD)
+32x	CC0334BB	Golf Magazine Presents - 36 Great Holes Starring Fred Couples
+32x	CCB9FEAD	36 Great Holes Starring Fred Couples (1994-11-16)(Sega)(beta)
+32x	CEFEF428	Motocross Championship
+32x	CF89175F	Cosmic Carnage
+32x	D261A6C3	36 Great Holes Starring Fred Couples (1994-11-03)(Sega)(beta)
+32x	D4166241	Cosmic Carnage
+32x	D4AE89DA	Backward Rotating XOR Palette Demo by DevSter (32X) (PD)
+32x	D4F5484B	Virtua Fighter
+32x	D581910D	Hot Chick Demo - No SH2s - For Emulators (2004)(DevSter)(PD)
+32x	D62AE235	Knuckles' Chaotix
+32x	D8592DA5	Brutal Unleashed 32X (U) [!]
+32x	D8977863	Knuckles' Chaotix (32X) (JU) [f1]
+32x	D8B04C24	Cosmic Carnage
+32x	D9D43388	Surgical Strike (1996-01)(Sega)(BR)(en)
+32x	DA1026C8	36 Great Holes Starring Fred Couples (1994-11-19)(Sega)(beta)
+32x	DA230EE0	Cosmic Carnage 32X
+32x	DA9C93C9	Hot Chick Demo (2004)(DevSter)(PD)
+32x	DC4C7C27	36 Great Holes Starring Fred Couples (1994-11-18)(Sega)(beta)
+32x	DC5628BA	Star Wars Arcade
+32x	DC5C29BB	Mortal Kombat II (W) [T Rus Pirate]
+32x	DE99C9CE	Metal Head
+32x	DECFC4AE	Virtua Fighter 32X (A) [!]
+32x	E075ECE6	Green Rotating XOR Palette Demo by DevSter (32X) (PD)
+32x	E1E98CAC	36 Great Holes Starring Fred Couples (1994-11-22)(Sega)(beta)
+32x	E2502FE6	Tempo
+32x	E393A3CB	After Burner Complete (Europe)[tr pt]
+32x	E39BA17F	36 Great Holes Starring Fred Couples (1994-10-18)(Sega)(beta)
+32x	E483498B	Cosmic Carnage
+32x	E6DD4F0C	Hot Chick Demo - Zoom Shot (2004)(DevSter)(PD)
+32x	E73E5F72	Question, The v0.1.0 (2017-10-23)(haroldo-ok)
+32x	E92B36C5	Zaxxon's Motherbase
+32x	E95D7F57	Knuckles' Chaotix
+32x	ECFE5A0F	36 Great Holes Starring Fred Couples (1994-12-06)(Sega)(beta)
+32x	ED403721	Surgical Strike (1996-01)(Sega)(BR)(en)
+32x	EEC08D6F	Star Wars Arcade (Europe)[f NTSC GhostlyDark]
+32x	EFC980FE	Star Wars Arcade
+32x	EFE307FF	Motocross Championship
+32x	F00CCEEE	32X Sample Program - Celtic - PWM Test (32X) (U) [b1]
+32x	F04F4366	Cosmic Carnage
+32x	F2758266	Hot Chick Demo - VDP Mode 3 (2004)(DevSter)(PD)
+32x	F3163D21	Motocross Championship
+32x	F3977117	Mars Sample Program - SOJ (32X) (JU) [b1]
+32x	F4948E5D	NFL Quarterback Club [h]
+32x	F70D1890	Corpse Killer (1994)(Digital Pictures)(US)
+32x	FA0FC326	Metal Head
+32x	FBABB416	Picture Drawn in Mode 3 - RLE - with BasiEgaXorz (2000-12)(Devster)(PD)
+32x	FCDF44A0	32X Kolor (2008-09)(mic)(PD)
+32x	FD7FEDB2	Stellar Assault
+32x	FE72C4F1	Eight Queens (2015)(Mihai, Sebastian)
+32x	FF8E86D1	Corpse Killer (1995)(Digital Pictures)(EU)(en)
+32x	FFE279CC	36 Great Holes Starring Fred Couples (1994-10-24)(Sega)(beta)
 gg	00124D63	Out Run (Japan)[b2]
 gg	014593D9	Music Test Rev 20080620 (2008)(-)(PD)[a]
 gg	0189931E	Out Run Europa (USA)[tr pt]

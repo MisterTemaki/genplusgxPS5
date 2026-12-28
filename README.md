@@ -12,8 +12,11 @@ a jailbroken PS5 as a **native home-screen app** with its own icon and backgroun
 | Master System / Mark III | `.sms` | none |
 | Game Gear | `.gg` | none |
 | SG-1000 | `.sg` | none |
+| **32X** (2.5.0, on PicoDrive) | `.32x` (or a `.bin` / `.md` with a 32X header) | none |
 
 Cartridge games can also be inside a `.zip` or (since 2.2) a `.7z`; see [Games in a .zip or .7z](#games-in-a-zip-or-7z).
+Genesis Plus GX doesn't emulate the 32X: since 2.5.0 the app carries a second core for it, **PicoDrive 2.05**, the
+emulator RetroArch runs 32X games with (see [The 32X](#the-32x)).
 A Sega CD game started without a BIOS says which files are needed, and where they go, on the screen. The `.bin` tracks named in a `.cue` are not listed as games of their own.
 
 **Inside the emulator, to access the main menu press L3 + R3.**
@@ -37,11 +40,12 @@ pads' and the 4-player adapters' own state, the sound buffers' timing) can be re
 (`libretro/libretro.c`) are compiled as they are: all 100 of their C files build for the PS5 with no other change. The
 frontend drives the
 core through its libretro interface -- the most complete of its ports -- and plays the part RetroArch plays on a
-PC; the GameCube/Wii user interface (`gx/`) and the other ports are not used.
+PC; the GameCube/Wii user interface (`gx/`) and the other ports are not used. PicoDrive (2.5.0, the 32X) is in
+`ps5/third_party/picodrive`, unchanged, and is driven through its libretro interface too.
 
-> **Status (2.4.0):** builds with the ps5-payload-dev SDK into a signed native app, in two builds: **GPU** (RADV,
+> **Status (2.5.0):** builds with the ps5-payload-dev SDK into a signed native app, in two builds: **GPU** (RADV,
 > Mesa's Vulkan driver for AMD GPUs, ported to the PS5 by [PS5_Vulkan](https://github.com/mihawk-99/PS5_Vulkan),
-> linked into the app) and **CPU-only**. It passes 829 host tests, which run the same code (the core, the
+> linked into the app) and **CPU-only**. It passes 868 host tests, which run the same code (the cores, the
 > frontend, the GPU renderer, every built-in slang shader, the shelf on the GPU) on Linux with the PS5 calls
 > simulated and the GPU renderer on a software Vulkan driver (lavapipe). **1.9 has run on a PS5** (a user's
 > console, 4K at 59.94 Hz): the GPU renderer started, the 26 built-in shaders loaded, crt-easymode took 0.6 ms of
@@ -83,10 +87,28 @@ Genesis Plus GX PS5 only uses `/data/genplus/`, `/data/homebrew/PPSA99921/` and 
 
 ## Versions
 
-Every release carries its version in the file name: `GenesisPlusGXPS5-v2.4.0.elf` and `genplus-ps5-v2.4.0-src.zip`
+Every release carries its version in the file name: `GenesisPlusGXPS5-v2.5.0.elf` and `genplus-ps5-v2.5.0-src.zip`
 (`make dist`). One ELF does both: the GPU draws the picture, or the CPU with Settings, SYSTEM, Renderer (from 2.1.1
 on, releases no longer carry a separate CPU-only ELF; `make ps5` without PS5_VULKAN still builds one). When updating, replace the old ELF with the new one in your autoload or Payload Manager. In this
 README, "`GenesisPlusGXPS5.elf`" always means the current release's ELF.
+
+**2.5.0:** **the 32X** (thanks to the request in [issue #5](https://github.com/MisterTemaki/genplusgxPS5/issues/5)),
+and **firmware 14.00, 14.10, 14.20, 14.22, 14.23, 14.40 and 14.42**.
+- **32X games** run on a second core, **PicoDrive 2.05** (libretro/picodrive, the build RetroArch uses), built into the
+  app: `.32x` files (in `roms/32X`, anywhere else in `roms/`, in a `.zip` or `.7z`, on a share), and a 32X ROM named
+  `.bin` or `.md` (its 32X header tells it apart). No BIOS is needed (PicoDrive starts the 32X's two SH-2s itself).
+  The shelf has a **32X** tab, the 74 No-Intro 32X games are named, and their covers (libretro-thumbnails) and borders
+  (The Bezel Project) are found like the other systems'. Saves, save states, rewind, fast forward, cheats and
+  RetroAchievements work as for the Mega Drive; netplay isn't available for 32X games. See [The 32X](#the-32x) for
+  what differs.
+- **Firmware:** the installer and the helper are payloads, and the payload SDK's start-up code refuses to start on a
+  firmware it doesn't know. 2.4.0's knew firmware up to 13.60, so on 14.00 and later the installer did not start and
+  the app could not leave its sandbox. 2.5.0 is built with the SDK's current start-up code (ps5-payload-dev/sdk
+  `ca939c8`, 2026-12-27), which knows **14.00, 14.10, 14.20, 14.22, 14.23, 14.40 and 14.42** besides the earlier
+  versions; the build checks it (`tools/check_sdk_firmware.py`, as NES FCEUmm PS5 1.3 does).
+- 868 host tests, a new group for the 32X among them (the picture both SH-2s draw, the pad, the sound, states,
+  cheats, rewind, the shelf's 32X tab and a `.bin` 32X ROM, the picture's shape in NTSC and PAL, PicoDrive again after
+  a Mega Drive game, netplay refused) and RetroAchievements on a 32X game.
 
 **2.4.0:** **RetroAchievements** ([retroachievements.org](https://retroachievements.org)), as Snes9x PS5 2.11 has it,
 with RetroAchievements' own client library, rcheevos 12.5.0: log in from Settings, RetroAchievements; games are
@@ -180,11 +202,11 @@ after the design of [thatboialex](https://github.com/thatboialex)'s pull request
   console. See [Network shares](#network-shares-smb-and-nfs).
 - **Shelf tabs:** Internal, USB and Network; L1 / R1 switch tabs, Up / Down the system, L2 / R2 skip 10 games.
 - **Borders around the picture:** each game's border from [The Bezel Project](https://github.com/thebezelproject)
-  (Mega Drive, Sega CD, Master System, Game Gear, SG-1000; downloaded on the console with Border on Auto, or all at
+  (Mega Drive, Sega CD, Master System, Game Gear, SG-1000; the 32X since 2.5.0; downloaded on the console with Border on Auto, or all at
   once with Settings, Download all borders), or a built-in frame. With the CPU and the GPU renderer, under every
   shader (the Mega Bezel presets draw their own). See [Borders around the picture](#borders-around-the-picture).
 - **More covers:** fan translations, hacks and renamed ROMs find their game's cover (a table of 9,691 extra dumps,
-  the ROM header's title); an online database ([Hasheous](https://hasheous.org)) fills in 1,638 games
+  9,940 with 2.5.0's 32X ones; the ROM header's title); an online database ([Hasheous](https://hasheous.org)) fills in 1,638 games (1,674 with the 32X's)
   libretro-thumbnails lacks.
 - **Cheats:** libretro-database `.cht` files (Game Genie and Pro Action Replay codes, for every system), the Cheat
   manager in the pause menu, and they reload by themselves when the `.cht` file changes. See [Cheats](#cheats).
@@ -348,7 +370,8 @@ Drive's button names, and the shaders' names are not translated.
 ## Requirements
 
 - A jailbroken PS5 with **kstuff** (or kstuff-lite) and an **ELF loader** on port 9021: elfldr, etaHEN, or the
-  one PS5 Payload Manager uses.
+  one PS5 Payload Manager uses. Firmware: every version the payload SDK knows; since 2.5.0 that includes 14.00, 14.10,
+  14.20, 14.22, 14.23, 14.40 and 14.42 (2.4.0's payloads don't start on those).
 - **ShadowMountPlus**, so the icon appears on the home screen (the same one PS5SX2 uses).
 - Your own games, and a Sega CD BIOS for Sega CD games. None are included.
 
@@ -372,6 +395,7 @@ Drive's button names, and the shaders' names are not translated.
    | Master System | `/data/genplus/roms/MasterSystem` | `/data/genplus/covers/MasterSystem` |
    | Game Gear | `/data/genplus/roms/GameGear` | `/data/genplus/covers/GameGear` |
    | SG-1000 | `/data/genplus/roms/SG1000` | `/data/genplus/covers/SG1000` |
+   | 32X | `/data/genplus/roms/32X` | `/data/genplus/covers/32X` |
 
    On a USB drive the same layout goes under `genplus/roms` (`genplus/roms/MegaDrive`...). Subfolders inside
    them are fine (`roms/MegaDrive/RPG/`). The game's system comes from its extension, so a game left directly in
@@ -390,7 +414,7 @@ running. Send `GenesisPlusGXPS5.elf` and open the icon again.
 
 | Folder | Contents |
 |---|---|
-| `/data/genplus/roms/<system>` | your games: `MegaDrive`, `SegaCD`, `MasterSystem`, `GameGear`, `SG1000` |
+| `/data/genplus/roms/<system>` | your games: `MegaDrive`, `SegaCD`, `MasterSystem`, `GameGear`, `SG1000`, `32X` |
 | `/data/genplus/bios` | `bios_CD_U.bin` / `bios_CD_E.bin` / `bios_CD_J.bin` for the Sega CD |
 | `/data/genplus/saves` | battery saves, one folder per system (`saves/MegaDrive/<game>.srm`, written within 3 seconds of a change and when the game closes, an erase included) and the Sega CD backup RAM (`scd_U.brm`..., also written within 3 seconds of a change) |
 | `/data/genplus/games` | the settings of games that have their own (`games/<system>/<game>.ini`, see [Settings](#settings)) |
@@ -466,10 +490,10 @@ wordmark: **github.com/MisterTemaki**.
   share, see [Network shares](#network-shares-smb-and-nfs)). **L1 / R1** go round the tabs; each tab keeps its
   place, and the shelf opens on the tab you used last.
 - **One system at a time:** inside a tab, **Up / Down** switch between "All games" and each system that has games
-  there (Mega Drive, Sega CD, Master System -- SG-1000 included -- and Game Gear). The shelf remembers the last one.
+  there (Mega Drive, Sega CD, Master System -- SG-1000 included --, Game Gear and 32X). The shelf remembers the last one.
 - **Official names:** a game is identified by its file name or, when that doesn't match, by the ROM's CRC32,
-  looked up in a table of 6,118 entries built into the app (No-Intro, from libretro-database, for Mega Drive,
-  Master System, Game Gear and SG-1000; Redump names for the Sega CD).
+  looked up in a table of 6,192 entries built into the app (No-Intro, from libretro-database, for Mega Drive,
+  Master System, Game Gear, SG-1000 and 32X; Redump names for the Sega CD).
   - The CRC is tried on the whole file, then without a 512-byte copier header.
   - Systems that share games are searched together: a Master System game saved as `.gg` gets its Master System
     name and cover.
@@ -477,7 +501,7 @@ wordmark: **github.com/MisterTemaki**.
   - CRCs are cached in `covers/crc-cache.txt`, so each ROM is read once.
   - **Fan translations and renamed ROMs** (`Langrisser 2 (English).md`, `Phantasy Star Gaiden [T-Eng].gg`) find the
     cover of the game they come from, whatever the file is called, as in Snes9x PS5 2.7 (thatboialex's design, pull
-    request #3). Three clues are used: the ROM's CRC32 in a second table of 4,150 dumps No-Intro does not list (fan
+    request #3). Three clues are used: the ROM's CRC32 in a second table of 9,940 dumps No-Intro does not list (fan
     translations, hacks, homebrew, from libretro-database's TOSEC, hacks and homebrew sets, `data/extra-crc.tsv`); the
     words of the file name, matched against the names libretro-thumbnails has for that system (tags, `v1.1`,
     `Rev 01`, roman numerals and romanisation spellings are smoothed out; a different number or an ambiguous result
@@ -583,7 +607,7 @@ picture's shape.
 ```
 /data/genplus/borders/
   default.png          used when a game has no border of its own (optional)
-  MegaDrive/           one folder per system, as for the covers: MegaDrive, SegaCD, MasterSystem, GameGear, SG1000
+  MegaDrive/           one folder per system, as for the covers: MegaDrive, SegaCD, MasterSystem, GameGear, SG1000, 32X
     default.png                          this system's default (optional)
     Sonic The Hedgehog 2 (World).png     a border for one game
     Sonic The Hedgehog 2 (World).ini     optional settings for it
@@ -600,11 +624,11 @@ picture's shape.
 - **The `.ini`** (same name as the PNG, `key=value` lines): `window=x,y,w,h`, the window in screen pixels (at least
   480x270) when it cannot be found by itself (an RGB image); `off=1`, this game has no border even when Border is Auto.
 - **The Bezel Project:** its `GameBezels/<system>/*.png` files work as they are: copy them to `borders/<system>/`
-  (`GameBezels/SG-1000` to `borders/SG1000`), or let the app download the ones you need.
+  (`GameBezels/SG-1000` to `borders/SG1000`, `GameBezels/Sega32X` to `borders/32X`), or let the app download the ones you need.
 - **Downloaded borders.** With Auto, a game that has no border of its own gets The Bezel Project's picture for it. The
   app has the list of names the project has for each system (3,286 Mega Drive, 468 Sega CD, 1,065 Master System,
-  850 Game Gear and 212 SG-1000 names, built in from its MegaDrive, SegaCD, MasterSystem, GameGear and SG-1000
-  repositories; the pictures are not) and finds the game's name in its system's list the way a cover is found. The
+  850 Game Gear, 212 SG-1000 and 215 32X names, built in from its MegaDrive, SegaCD, MasterSystem, GameGear, SG-1000
+  and Sega32X repositories; the pictures are not) and finds the game's name in its system's list the way a cover is found. The
   helper downloads the picture into `borders/<system>/` under the project's own name, the built-in frame stays up until
   it lands, and then the game's border replaces it while you play. A game the project has no picture for keeps the
   default or built-in frame and is not asked about again for 30 days (`<name>.missing`).
@@ -1203,6 +1227,53 @@ Good to know:
   (the real MD+ commands) with the tracks as `.bin`, `.wav` and `.chd`, and check the sound that comes out (see
   below).
 
+## The 32X
+
+Since 2.5.0 ([issue #5](https://github.com/MisterTemaki/genplusgxPS5/issues/5)). Genesis Plus GX doesn't emulate the
+32X, the Mega Drive add-on with two Hitachi SH-2 processors, so the app carries a second emulator for its games:
+**PicoDrive 2.05** (notaz, irixxxx and contributors), from [libretro/picodrive](https://github.com/libretro/picodrive)
+at `dbdec26` (2026-12-16), the code RetroArch's PicoDrive core is built from. Every other game still runs on Genesis
+Plus GX: the app picks the emulator for each game, and starts PicoDrive the first time a 32X game opens. The running
+line in `logs/boot.log` names it (`; core PicoDrive`).
+
+- **Games:** `.32x` files, in `roms/32X` or anywhere else in `roms/`, in a `.zip` or `.7z`, on a USB drive or a share.
+  A 32X ROM named `.bin` or `.md` is a 32X game too, wherever it is: it runs on PicoDrive by its 32X header
+  (`MARS CHECK MODE` at `$3C0`, which the 32X's boot code checks), and the shelf lists it under 32X by its CRC (a 32X
+  No-Intro dump's) or by that header. On a network share, where the shelf doesn't open the ROMs, only the CRC does
+  it, once the shelf has read it.
+- **No BIOS:** PicoDrive starts the two SH-2s itself, from the game's header, as its libretro core always does; no 32X
+  BIOS file is read.
+- **The shelf:** a **32X** tab (Up / Down), the 74 No-Intro 32X games named (libretro-database's `Sega - 32X.dat`), and
+  249 other 32X dumps (TOSEC and Hasheous) matched to their game's cover. Covers come from libretro-thumbnails'
+  `Sega_-_32X` (or `covers/32X/`), with 36 more from Hasheous; borders from The Bezel Project's `bezelproject-Sega32X`
+  (215 names built in) or `borders/32X/`.
+- **Saves and states:** battery saves in `saves/32X/`, save states in `states/32X/` (PicoDrive's own state format),
+  rewind and fast forward as for the Mega Drive.
+- **Settings that apply:** Console region (Auto, USA, Europe, Japan), the Mega Drive / Sega CD pad (3 or 6 buttons; on
+  Auto, PicoDrive's 3-button pad, which its own list of games turns into 6 buttons for the games that need them), the
+  4-player adapter (4 Way Play or Team Player, on port 1), the FM sound chip (a YM3438 choice gives PicoDrive's YM3438,
+  a YM2612 one its YM2612), Remove the sprite limit and the Low-pass filter. The frontend's own settings (renderer,
+  shaders, borders, screen size, fast forward and rewind) apply as to any game. Genesis Plus GX's own options (the NTSC
+  filter, the overscan borders, the Game Gear LCD ghosting, the CD add-on) don't apply to 32X games. PicoDrive runs with
+  RetroArch's defaults for the rest (its accurate renderer, no frameskip, 44.1 kHz sound resampled to the console's
+  48 kHz). With Aspect ratio on its first choice, the app gives the picture Genesis Plus GX's shape, worked out as
+  Genesis Plus GX works it out (NTSC or PAL), so a 32X game looks like a Mega Drive game in both regions; PicoDrive's
+  own choices would be square pixels or one shape for both regions.
+- **The SH-2s on the interpreter:** PicoDrive's SH-2 recompiler writes code into memory and runs it, which an app on
+  the PS5 can't, so this build has only its interpreter (MAME's SH-2 core), as on RetroArch's platforms without the
+  recompiler.
+- **Cheats:** libretro-database's `Sega - 32X` `.cht` files and your own in `cheats/32X/`, as for the Mega
+  Drive: Game Genie (`ABCD-EFGH`) and Pro Action Replay (`FFxxxx:yyyy` for RAM, `xxxxxx:yyyy` for the ROM) codes, applied
+  by PicoDrive. It keeps codes of up to 11 characters, which is all those files have; a longer one is left out and the
+  log says so.
+- **RetroAchievements:** a 32X game is identified by its file's MD5, as RetroArch does, and its memory is read the way
+  RetroArch reads it from PicoDrive: the 68000's 64 KiB RAM from RetroAchievements' `$000000`, the 32X's 256 KiB SDRAM
+  from `$010000`, the cartridge RAM from `$050000`. Hardcore mode as for the other games.
+- **No netplay** for 32X games: it rests on Genesis Plus GX (its savestates, checked frame by frame), and the
+  Netplay page says so.
+- **Sega CD 32X discs** (the six games that need both add-ons) are not supported: a disc always opens on Genesis Plus
+  GX, which has no 32X.
+
 ## Sega CD: what is tested, and how to check a game
 
 **What the tests cover (1.8).** On Linux, with the port's own code and the core:
@@ -1278,7 +1349,7 @@ take from them:
 
 | Emulator | Licence | What it has that Genesis Plus GX doesn't | Here |
 |---|---|---|---|
-| [PicoDrive](https://github.com/notaz/picodrive) | its own, non-commercial (as Genesis Plus GX's) | **the 32X**, the Sega Pico; very fast | the way to 32X games: planned as a second core for `.32x` files (not in 2.0) |
+| [PicoDrive](https://github.com/notaz/picodrive) | its own, non-commercial (as Genesis Plus GX's) | **the 32X**, the Sega Pico; very fast | **built in since 2.5.0**, the second core that runs 32X games (see [The 32X](#the-32x)) |
 | [jgenesis](https://github.com/jsgroth/jgenesis) | MIT | 32X; very accurate Sega CD timing | written in Rust: a reference, no code taken |
 | [ares](https://github.com/ares-emulator/ares) | ISC | 32X; accuracy | a reference; its shaders are RetroArch's slang ones, which the GPU build now runs |
 | [BlastEm](https://www.retrodev.com/blastem/) | GPL-3.0 | cycle-accurate VDP timing | a reference for accuracy questions, no code taken |
@@ -1290,7 +1361,8 @@ take from them:
 - The PS and Create buttons are not reported by `scePadReadState`, so Mode is on the touchpad by default (and the button layout can't use them).
 - No light guns (Menacer, Justifier, Light Phaser), mice or Sega Pico pen, although the core supports them; no
   Master System multitap.
-- No 32X: Genesis Plus GX doesn't emulate it (it would take another emulator, such as PicoDrive).
+- 32X games (PicoDrive): no netplay, no Sega CD 32X discs, and the settings that are Genesis Plus GX's own don't apply to them (see
+  [The 32X](#the-32x)).
 - No MegaSD/MSU-MD menus in the frontend yet.
 - Netplay works only between Genesis Plus GX PS5 consoles, not with RetroArch (see [Netplay](#netplay)).
 - No HDR (see [HDR: not done, and why](#hdr-not-done-and-why)); the CPU build has no 4K and no multi-pass shaders.
@@ -1298,8 +1370,15 @@ take from them:
 
 ## Building
 
-Requirements: the [ps5-payload-dev SDK](https://github.com/ps5-payload-dev/sdk) v0.42 or newer, clang/lld 18, and
-g++ with ASan for the tests.
+Requirements: the [ps5-payload-dev SDK](https://github.com/ps5-payload-dev/sdk) v0.42 or newer, clang/lld 18, GNU make
+4.0 or newer, and g++ with ASan for the tests.
+
+**The SDK's start-up code (2.5.0):** the installer and the helper start through the SDK's `crt1.o`, which must know the
+console's firmware. Since 2.5.0 the build checks it (`tools/check_sdk_firmware.py`) and stops when it lacks 14.20,
+14.22, 14.23, 14.40 or 14.42 (no release SDK has them all yet). Build `crt1.o` from the SDK's `master` (`ca939c8` or
+newer: `make -C crt` in a checkout, clang 18) and put it in the SDK's `target/lib/` in place of the old one. That is
+what 2.5.0's release used: PS5_Vulkan's SDK fork (below) with that `crt1.o`; the app itself (`eboot.bin`) doesn't use
+it.
 
 ```sh
 export PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk
@@ -1308,7 +1387,7 @@ make ps5 -j$(nproc)              # build/ps5/GenesisPlusGXPS5.elf (installer + h
 make send PS5_HOST=192.168.0.10  # sends it to elfldr (port 9021)
 make dist                        # build/dist/GenesisPlusGXPS5-v<version>.elf, the release zip, the source zip
 make app                         # only build/app/PPSA99921/, to copy by hand
-make test                        # Linux builds (app, installer, helper) + 695 host tests (ASan/UBSan)
+make test                        # Linux builds (app, installer, helper) + 868 host tests (ASan/UBSan)
 make shader-bench                # the CRT shaders' time per frame on this computer
 ```
 
@@ -1399,8 +1478,14 @@ The build has three stages:
   - `fe_ra.cpp`, `fe_ranet.cpp`, `fe_ramenu.cpp`, `fe_rahash.cpp`, `fe_racore.c`: RetroAchievements (2.4.0): rcheevos's
     `rc_client` and the overlay, the requests through the helper, the screens, the games' hashes, and the Sega CD
     disc's first sector as the core read it (`cdd_load` wrapped at link time);
+  - `fe_core.cpp`: the two cores (2.5.0): Genesis Plus GX's and PicoDrive's libretro functions in one table, the one a
+    game runs on chosen in `fe_emu.cpp` (32X games: PicoDrive, started at the first one);
   - `third_party/`: minizip (unzip.c, ioapi.c), as in Snes9x; Mbed TLS 3.6.7 (`mbedtls/`, its `include/` and
     `library/` as released).
+- **`ps5/third_party/picodrive/`** (2.5.0): PicoDrive 2.05, unchanged (what was taken: its `README-PS5.md`).
+  **`ps5/pico32x/`**: its build (`picodrive.mk`: compiled with its libretro build's flags into one object whose only
+  global names are its libretro functions, renamed `pd_retro_*`, checked by `check_pd_symbols.py`; its memory from the
+  app's heap and the Ogg stubs in `pd_stubs.c`) and `pd_core.h`.
 - **`ps5/netfs/`**: network shares as folders (from Snes9x PS5): `shares.txt` (`netfs_share.cpp`, `netfs_edit.cpp`),
   the connections and their watchdog (`netfs_core.cpp`), folder listings and file blocks with read-ahead
   (`netfs_cache.cpp`), the libc calls for `/smb/...` and `/nfs/...` paths (`netfs_vfs.cpp`, `netfs_wrap.cpp`: the
@@ -1448,6 +1533,14 @@ The build has three stages:
   commercial product or activity, and every binary is distributed with its complete source. The core's
   components keep their own licenses, listed in `LICENSE.txt` (Nuked OPN2/OPLL: LGPL-2.1; libchdr, LZMA, zstd,
   zlib, Tremor: BSD-style / public domain).
+- **PicoDrive** 2.05 (notaz, irixxxx, fDave, Chui, Stephane Dallongeville, NJ, Reesy & FluBBa and the others in its
+  `AUTHORS`; [github.com/libretro/picodrive](https://github.com/libretro/picodrive) at `dbdec26`), the 32X core since
+  2.5.0, in `ps5/third_party/picodrive`, unchanged: its own licence (`COPYING`, the MAME licence) -- **non-commercial**,
+  the complete source with every binary, as Genesis Plus GX's. The parts it takes in keep their notices (MAME's SH-2,
+  YM2612 and SN76496 cores, FAME, CZ80, unzip: freeware for non-commercial use or the MAME licence; emu2413: MIT;
+  libretro-common: MIT). The two files offered under GPL-2.0-or-later **or** the MAME licence (`pico/sound/resampler.c`,
+  `platform/common/upscale.c`, irixxxx) and libpicofe's `plat.h` (GPL, LGPL or the MAME licence) are used under the MAME
+  licence: no GPL-only code is built in. What was taken, and how it is built: `ps5/third_party/picodrive/README-PS5.md`.
 - **New code in `ps5/`**: MIT (each file says so), shared with Snes9x PS5 and Mesen2 PS5, except
   `ps5/frontend/fe_cheatcode.cpp/.h` (the code check, rewritten from `libretro/libretro.c`'s `decode_cheat`:
   Genesis Plus GX's licence, Eke-Eke and Daniel De Matteis). The **cheat manager** and its `.cht` lookup are

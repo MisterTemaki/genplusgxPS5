@@ -25,7 +25,7 @@
 PS5_PAYLOAD_SDK ?= /opt/ps5-payload-sdk
 PS5_HOST ?= ps5
 PS5_PORT ?= 9021
-VERSION ?= 2.4.0
+VERSION ?= 2.5.0
 CORE_VERSION := 1.7.4
 # the GPU's shader tables, generated from shaders/presets.txt (see "shaders:" below)
 SLANG_CPP := build/gen/slang_presets.cpp
@@ -101,7 +101,7 @@ EMU_SRC := coreorbis/main-boot.cpp \
 	coreorbis/orbis-shims/ProsperoInput.cpp coreorbis/orbis-shims/ProsperoJailbreak.cpp \
 	coreorbis/orbis-shims/ProsperoCrash.cpp coreorbis/orbis-shims/ProsperoCrt.cpp coreorbis/orbis-shims/ProsperoGpu.cpp \
 	coreorbis/orbis-shims/ProsperoUpdate.cpp coreorbis/orbis-shims/ProsperoSlangExt.cpp \
-	frontend/fe_emu.cpp frontend/fe_menu.cpp frontend/fe_settings.cpp frontend/fe_i18n.cpp frontend/fe_chdcache.cpp frontend/fe_text.cpp \
+	frontend/fe_emu.cpp frontend/fe_core.cpp frontend/fe_menu.cpp frontend/fe_settings.cpp frontend/fe_i18n.cpp frontend/fe_chdcache.cpp frontend/fe_text.cpp \
 	frontend/fe_games.cpp frontend/fe_http.cpp frontend/fe_covers.cpp frontend/fe_shelf.cpp \
 	frontend/fe_prefetch.cpp frontend/fe_coverfetch.cpp frontend/fe_coverworker.cpp \
 	frontend/fe_netscreen.cpp frontend/fe_osk.cpp frontend/fe_ui.cpp frontend/fe_netplay.cpp frontend/fe_publicip.cpp $(NETFS_SRC)
@@ -166,7 +166,7 @@ RCHEEVOS_FLAGS := -I$(RCHEEVOS)/include -I$(RCHEEVOS)/src -I$(ROOT)/libretro/lib
 CORE_INCS := $(addprefix -I$(ROOT)/,$(CORE_DIRS)) -I$(ROOT)/$(CHD)/src -I$(ROOT)/$(CHD)/include \
 	-I$(ROOT)/$(CHD)/deps/zstd-1.5.6/lib -I$(ROOT)/$(CHD)/deps/zstd-1.5.6/common -I$(ROOT)/$(CHD)/deps/lzma-24.05/include \
 	-I$(ROOT)/$(CHD)/deps/zlib-1.3.1 -I$(ROOT)/libretro -I$(ROOT)/libretro/libretro-common/include
-INCS := -Inetfs -Icoreorbis/include-orbis -Icoreorbis/orbis-shims -Ifrontend -isystem $(ROOT)/libretro/libretro-common/include \
+INCS := -Inetfs -Icoreorbis/include-orbis -Icoreorbis/orbis-shims -Ifrontend -Ipico32x -isystem $(ROOT)/libretro/libretro-common/include \
 	-isystem $(ROOT)/$(CHD)/deps/zlib-1.3.1 -I$(RCHEEVOS)/include
 DEFS := -DGENPLUS_PS5_VERSION='"$(VERSION)"' -DGENPLUS_CORE_VERSION='"$(CORE_VERSION)"' -DGENPLUS_TITLE_ID='"$(TITLE_ID)"' -DGENPLUS_UPDATE_REPO='"$(UPDATE_REPO)"'
 MINIZIP_FLAGS := -DNOUNCRYPT -I$(ROOT)/$(CHD)/deps/zlib-1.3.1 -w
@@ -295,9 +295,29 @@ $(PS5_OUT)/port/installer/helper_main.o: installer/installer_main.cpp coreorbis/
 	@mkdir -p $(dir $@)
 	$(PS5_CXX) -std=c++17 $(PS5_OPT) $(DEFS) $(INCS) $(PORT_WARN) $(EXTRA_FLAGS) -c -o $@ $<
 
+# 2.5.0: the SDK's crt (the payloads' start-up code) must know the firmwares the payloads start on: it refuses to start
+# on a version it has no case for (crt/kernel.c, __kernel_init). Its __kernel_init checked before a payload is linked,
+# and each payload's own after (tools/check_sdk_firmware.py); the payloads are linked again when the SDK (its path,
+# build/sdk.stamp) or its crt1.o changes. (NES FCEUmm PS5 1.3's, fceummPS5#3.)
+LLVM_OBJDUMP ?= $(firstword $(shell command -v llvm-objdump llvm-objdump-18 2>/dev/null) llvm-objdump)
+SDK_CRT := $(PS5_PAYLOAD_SDK)/target/lib/crt1.o
+SDK_STAMP := build/sdk.stamp
+ifneq ($(shell cat $(SDK_STAMP) 2>/dev/null),$(PS5_PAYLOAD_SDK))
+$(shell mkdir -p build && printf '%s\n' '$(PS5_PAYLOAD_SDK)' >$(SDK_STAMP))
+endif
+# (make clean ps5: clean deletes build/ after the line above wrote the stamp)
+$(SDK_STAMP):
+	@mkdir -p $(dir $@) && printf '%s\n' '$(PS5_PAYLOAD_SDK)' >$@
+SDK_FIRMWARE_OK := $(PS5_OUT)/sdk-firmware.ok
+$(SDK_FIRMWARE_OK): $(SDK_CRT) $(SDK_STAMP) tools/check_sdk_firmware.py
+	@mkdir -p $(dir $@)
+	python3 tools/check_sdk_firmware.py $(LLVM_OBJDUMP) $<
+	@touch $@
+
 # 1. the helper payload (built into the app, which sends it to the ELF loader when no helper answers)
-$(PS5_OUT)/GenesisPlusGXPS5-helper.elf: $(PS5_HELPER_OBJ)
-	$(PS5_CXX) -o $@ $^ $(PS5_PAYLOAD_LIBS)
+$(PS5_OUT)/GenesisPlusGXPS5-helper.elf: $(PS5_HELPER_OBJ) $(SDK_FIRMWARE_OK) $(SDK_CRT)
+	$(PS5_CXX) -o $@ $(filter-out $(SDK_CRT) $(SDK_FIRMWARE_OK),$^) $(PS5_PAYLOAD_LIBS)
+	python3 tools/check_sdk_firmware.py $(LLVM_OBJDUMP) $@ || { rm -f $@; exit 1; }
 
 $(PS5_OUT)/helper_data.o: coreorbis/orbis-shims/helper_data.cpp coreorbis/orbis-shims/ProsperoJailbreak.h $(PS5_OUT)/GenesisPlusGXPS5-helper.elf
 	$(PS5_CXX) -std=c++17 $(PS5_OPT) $(DEFS) $(INCS) $(PORT_WARN) -DHELPER_ELF='"$(abspath $(PS5_OUT)/GenesisPlusGXPS5-helper.elf)"' -c -o $@ $<
@@ -315,8 +335,9 @@ APP_DATA_DEFS = -DAPP_EBOOT='"$(abspath $(APP_OUT)/eboot.bin)"' -DAPP_PARAM='"$(
 $(PS5_OUT)/install_data.o: coreorbis/orbis-shims/install_data.cpp coreorbis/orbis-shims/ProsperoInstall.h $(APP_FILES)
 	$(PS5_CXX) -std=c++17 $(PS5_OPT) $(DEFS) $(INCS) $(PORT_WARN) $(APP_DATA_DEFS) -c -o $@ $<
 
-$(PS5_OUT)/GenesisPlusGXPS5.elf: $(PS5_INSTALLER_OBJ) $(PS5_OUT)/install_data.o
-	$(PS5_CXX) -o $@ $^ $(PS5_PAYLOAD_LIBS)
+$(PS5_OUT)/GenesisPlusGXPS5.elf: $(PS5_INSTALLER_OBJ) $(PS5_OUT)/install_data.o $(SDK_FIRMWARE_OK) $(SDK_CRT)
+	$(PS5_CXX) -o $@ $(filter-out $(SDK_CRT) $(SDK_FIRMWARE_OK),$^) $(PS5_PAYLOAD_LIBS)
+	python3 tools/check_sdk_firmware.py $(LLVM_OBJDUMP) $@ || { rm -f $@; exit 1; }
 	@echo "built $@ ($$(stat -c %s $@) bytes)"
 
 $(PS5_OUT)/GenesisPlusGXPS5-stripped.elf: $(PS5_OUT)/GenesisPlusGXPS5.elf
@@ -386,7 +407,7 @@ build/app/app_crt.o build/app/app_cpp_runtime.o: build/app/%.o: $(NATIVE)/toolin
 		-c -o $@ $<
 
 EBOOT_OBJS = build/app/app_crt.o build/app/app_cpp_runtime.o $(PS5_CORE_OBJ) $(PS5_EMU_OBJ) $(PS5_LIBSMB2_OBJ) $(PS5_LIBNFS_OBJ) \
-	$(PS5_LZMA7Z_OBJ) $(PS5_RCHEEVOS_OBJ) $(PS5_OUT)/helper_data.o
+	$(PS5_LZMA7Z_OBJ) $(PS5_RCHEEVOS_OBJ) $(PS5_OUT)/helper_data.o $(PS5_OUT)/picodrive.o
 ifeq ($(PS5_VULKAN),)
 build/app/genplus-pie.elf: $(EBOOT_OBJS) $(NATIVE)/tooling/native/ps5-pie.ld $(NATIVE)/tooling/native/ehframe.ld \
 		$(NATIVE)/tooling/native/app-symbols.map $(NATIVE)/tooling/native/localize.map $(PS5_OUT)/lzma7z/names.ok
@@ -585,7 +606,7 @@ $(HOST_OUT)/glslang/%.o: %.cpp
 	$(HOST_CXX) $(GLSLANG_FLAGS) -O2 -g1 -c -o $@ $<
 
 $(HOST_OUT)/genplus-ps5-host: $(HOST_CORE_OBJ) $(HOST_EMU_OBJ) $(HOST_LIBSMB2_OBJ) $(HOST_LIBNFS_OBJ) $(HOST_LZMA7Z_OBJ) \
-		$(HOST_RCHEEVOS_OBJ) $(HOST_OUT)/helper_data.o $(HOST_OUT)/slang_presets.o $(HOST_GLSLANG_OBJ) | $(HOST_OUT)/lzma7z/names.ok
+		$(HOST_RCHEEVOS_OBJ) $(HOST_OUT)/picodrive.o $(HOST_OUT)/helper_data.o $(HOST_OUT)/slang_presets.o $(HOST_GLSLANG_OBJ) | $(HOST_OUT)/lzma7z/names.ok
 	$(HOST_CXX) $(HOST_SAN) -o $@ $(filter %.o,$^) $(foreach w,$(CHD_WRAP),-Wl,$(w)) $(NETFS_WRAP_GCC) -lpthread -lm -lvulkan
 
 # netfs's own test: the netfs code, the stub backends and an in-memory share, linked with the same --wrap list
@@ -720,6 +741,8 @@ clean:
 
 # the SMB backend against a real Samba (adds `smb-test`, run before the other tests; skipped without smbd)
 include tests/smb/smb.mk
+# 2.5.0: PicoDrive, the 32X's core
+include pico32x/picodrive.mk
 
 
 .PHONY: test-7z

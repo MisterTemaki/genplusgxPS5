@@ -492,7 +492,7 @@ python3 -c "from PIL import Image; Image.new('RGB',(512,357),(0,0,255)).save('$T
 echo x >"$T/root/covers/gg - Some Game (USA).missing"
 rc=$(run "$T" "0:0;60:$OPTIONS;62:0;70:$CROSS;72:0" "50")
 expect "[ $rc = 0 ]" "exit code 0 (got $rc)"
-for d in MegaDrive SegaCD MasterSystem GameGear SG1000; do
+for d in MegaDrive SegaCD MasterSystem GameGear SG1000 32X; do
 	expect "[ -d $T/root/roms/$d ] && [ -d $T/root/covers/$d ]" "roms/$d and covers/$d made"
 done
 expect "[ -f '$T/root/covers/MegaDrive/Sonic The Hedgehog (USA, Europe).png' ] && [ ! -f '$T/root/covers/md - Sonic The Hedgehog (USA, Europe).png' ]" "an old 'md - ' cover moved to covers/MegaDrive"
@@ -2615,7 +2615,7 @@ expect "grep -q 'internet address: http://127.0.0.1:18147/bad.txt answered somet
 fi
 
 if want 66; then
-echo "== 66. RetroAchievements (2.4.0): nothing without an account; log in from Settings (password masked, sent once, never kept: only the token, owner-only); the token at the next start; a cartridge by its file's hash (plain, .zip, .7z), a Sega CD disc by its first sector; unlocks from the game's memory (the Mega Drive's 68000 RAM and battery RAM, the Sega CD's through the core's memory map), leaderboard, rich presence, list, mastery; hardcore: no state loaded, no cheats, no rewind, no netplay, Europe (PAL) not allowed, the reset when it is turned on; offline and an old helper; nothing secret in a log"
+echo "== 66. RetroAchievements (2.4.0): nothing without an account; log in from Settings (password masked, sent once, never kept: only the token, owner-only); the token at the next start; a cartridge by its file's hash (plain, .zip, .7z), a Sega CD disc by its first sector; unlocks from the game's memory (the Mega Drive's 68000 RAM and battery RAM, the Sega CD's through the core's memory map), leaderboard, rich presence, list, mastery; hardcore: no state loaded, no cheats, no rewind, no netplay, Europe (PAL) not allowed, the reset when it is turned on; offline and an old helper; nothing secret in a log; a 32X game, on PicoDrive (2.5.0)"
 # A local stand-in for retroachievements.org (tests/fake_ra_server.py, the answers in rcheevos's recorded format) and the
 # real helper in front of it: the app talks to the helper as on the console, the helper to the stand-in over plain HTTP
 # (GENPLUS_RA_TEST_HOST, host builds only). The test ROM (make_test_rom.py ra) puts the pad's buttons held in RAM $FF0010,
@@ -3192,6 +3192,143 @@ wait $GAME
 expect "[ \"\$(cat $T/rc.txt)\" = 0 ] && grep -q 'login keyboard open' $T/root/logs/boot.log && [ \$(awk '/login keyboard open/{p=1} /login keyboard closed/{p=0} p' $T/root/logs/boot.log | grep -c 'with the saved token') = 0 ]" "the login keyboard open: no saved-token login starts while the player types"
 expect "grep -q 'logging in as Tester with a password' $T/root/logs/boot.log && [ \$(ra_req r=login2 u=Tester password_ok=True) = 1 ] && grep -q 'Settings, RetroAchievements: Tester (1234 points)' $T/root/logs/boot.log && ! grep -q 'password login refused' $T/root/logs/boot.log" "then the password login goes through, alone"
 ra_stop
+
+# 66z (2.5.0): a 32X game, on PicoDrive: identified by its file's hash, its memory as RetroArch reads it from PicoDrive (the
+# 68000's RAM, then the 32X's SDRAM at RA $010000): the test ROM keeps B in $FF0010 (RA $0010: the 68000's RAM swapped in
+# pairs, as Genesis Plus GX keeps it) and $5A5A at SDRAM $06000100
+T=$(newroot t66z)
+$ROM "$T/root/roms/RA32.32x" >/dev/null
+RA_HASH=$(md5of "$T/root/roms/RA32.32x")
+python3 - "$RA_HASH" "$T/ra.json" "$RA_PASS" "$RA_TOKEN" <<'PY'
+import json, sys
+h, out, password, token = sys.argv[1:5]
+ach = lambda i, t, d, p, m: {"ID": i, "Title": t, "Description": d, "Flags": 3, "Points": p, "MemAddr": m, "Author": "test",
+                            "BadgeName": "%05d" % i, "Created": 1367266583, "Modified": 1376929305}
+game = {"Success": True, "GameId": 4323, "Title": "Genesis RA Test 32X", "ConsoleId": 10, "ImageIconUrl": "http://127.0.0.1/Images/1.png",
+        "RichPresenceGameId": 4323, "RichPresencePatch": "",
+        "Sets": [{"AchievementSetId": 97, "GameId": 4323, "Title": None, "Type": "core", "ImageIconUrl": "http://127.0.0.1/Images/1.png",
+                  "Achievements": [ach(121, "Press B", "Hold B (the 68000's RAM)", 5, "0xH0010=1"),
+                                   ach(122, "SH-2 at work", "The SH-2's SDRAM word, with B held", 5, "0xH010100=90_0xH010101=90_0xH0010=1"),
+                                   ach(123, "Nothing", "Never", 5, "0xH010102=90")],
+                  "Leaderboards": []}]}
+json.dump({"user": "Tester", "password": password, "token": token, "expired_token": "tok-EXPIRED-000",
+           "games": {h: game}, "unlocked_hardcore": []}, open(out, "w"))
+PY
+ra_token
+ra_server; ra_helper
+rc=$(RA_CLOCK=60 rarun "$T" "0:0;$(B_HOLD 150 200);$(QUITAT 330)" "" "$T/root/roms/RA32.32x")
+expect "[ $rc = 0 ] && [ \$(ra_req r=achievementsets m=$RA_HASH) = 1 ] && [ \$(ra_req r=startsession g=4323 h=1) = 1 ]" "RetroAchievements: the 32X game identified by its file's hash, a hardcore session started"
+expect "grep -q 'console 10 (Sega 32X): 4 memory region(s), 393216 bytes (the core' $T/root/logs/boot.log" "  its memory as RetroArch lays it over PicoDrive's memory map: the 68000's 64 KiB RAM, the 32X's 256 KiB SDRAM, the cartridge RAM's 64 KiB"
+expect "[ \$(ra_req r=awardachievement a=121 h=1) = 1 ] && [ \$(ra_req r=awardachievement a=122 h=1) = 1 ] && [ \$(ra_req r=awardachievement a=123) = 0 ]" "  B held unlocks the 68000-RAM achievement and the one that also needs the SH-2's \$5A5A in the SDRAM (an achievement true from the start waits to be false first); the third stays locked"
+nosan "$T"
+ra_stop
+fi
+
+if want 67; then
+echo "== 67. 32X (2.5.0, genplusgxPS5#5): PicoDrive runs a .32x game (the 68000 and both SH-2s, the 32X's frame buffer and palette, the pad), quick save and load; a 32X ROM named .bin and one in a .zip; the shelf's 32X tab; from a 32X game back to a Mega Drive game; cheats and rewind (RetroAchievements: group 66)"
+picw() { python3 -c "
+import sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert('RGB'); row = [im.getpixel((x, 540)) for x in range(im.size[0])]
+xs = [x for x, p in enumerate(row) if sum(p) > 30]; print(xs[-1] - xs[0] + 1 if xs else 0)" "$1"; } # the picture's width on line 540
+T=$(newroot t67)
+$ROM "$T/root/roms/test.32x" >/dev/null
+rc=$(GENPLUS_HOST_AUDIO_DUMP=$T/audio.raw run "$T" "0:0;100:$CROSS;140:0;200:$L2UP;205:0;220:$L2DOWN;222:0;$(QUITAT 260)" "90,130,240" "$T/root/roms/test.32x")
+expect "[ $rc = 0 ]" "exit code 0 (got $rc)"
+expect "python3 $PWD/tests/check_tone.py $T/audio.raw 998.7 998.7 --min-snr 4 >$T/tone.txt" "the PSG's 998.7 Hz on both channels, in tune (PicoDrive's 44.1 kHz sound resampled to 48 kHz; a square wave: its harmonics count as noise)"
+sed 's/^/    /' $T/tone.txt
+expect "grep -q '\[emu\] PicoDrive 2.05.* ready' $T/root/logs/boot.log" "PicoDrive started for the 32X game"
+expect "grep -q 'running \"test\" (32X), 60.0.*; core PicoDrive' $T/root/logs/boot.log" "a 60 Hz 32X game (PicoDrive's 60.000), on PicoDrive"
+expect "$CHECK $T/dump/flip00090.ppm 960 270 blue >/dev/null" "the top half blue: the master SH-2 drew it in the 32X's frame buffer"
+expect "$CHECK $T/dump/flip00090.ppm 960 810 red >/dev/null" "the bottom half red (palette colour 2)"
+expect "$CHECK $T/dump/flip00130.ppm 960 810 green >/dev/null && $CHECK $T/dump/flip00130.ppm 960 270 blue >/dev/null" "Cross -> the 68000 reads B, the SH-2 sees it in the communication port -> green"
+expect "[ -f $T/root/states/32X/test.state1 ] && grep -q 'save state 1: ok' $T/root/logs/boot.log && grep -q 'load state 1: ok' $T/root/logs/boot.log" "L2 + Up / L2 + Down: states/32X/test.state1 saved and loaded"
+expect "$CHECK $T/dump/flip00240.ppm 960 270 blue >/dev/null && $CHECK $T/dump/flip00240.ppm 960 810 red >/dev/null" "  the game runs on after the load"
+nosan "$T"
+# a 32X ROM named .bin (its header: "MARS CHECK MODE"), and one inside a .zip
+T=$(newroot t67b)
+$ROM "$T/root/roms/test.32x" >/dev/null
+mv "$T/root/roms/test.32x" "$T/root/roms/marsbin.bin"
+rc=$(run "$T" "0:0;$(QUITAT 120)" "90" "$T/root/roms/marsbin.bin")
+expect "[ $rc = 0 ] && grep -q 'marsbin.bin has a 32X header: a 32X game' $T/root/logs/boot.log && grep -q 'running \"marsbin\" (32X).*; core PicoDrive' $T/root/logs/boot.log && $CHECK $T/dump/flip00090.ppm 960 270 blue >/dev/null" "a .bin with a 32X header: PicoDrive runs it"
+$ROM "$T/root/roms/inner.32x" >/dev/null
+python3 -c "import zipfile; z=zipfile.ZipFile('$T/root/roms/zipped.zip','w'); z.write('$T/root/roms/inner.32x','inner.32x'); z.close()"
+rm "$T/root/roms/inner.32x"
+rc=$(run "$T" "0:0;$(QUITAT 120)" "90" "$T/root/roms/zipped.zip")
+expect "[ $rc = 0 ] && grep -q 'running \"zipped\" (32X).*; core PicoDrive' $T/root/logs/boot.log && $CHECK $T/dump/flip00090.ppm 960 270 blue >/dev/null" "a .32x inside a .zip: PicoDrive runs it"
+nosan "$T"
+# the shelf: the 32X's folder and tab; a 32X game, back to the list, a Mega Drive game on Genesis Plus GX, back again, the
+# 32X game once more (PicoDrive loaded a second time in one run, after Genesis Plus GX ran)
+T=$(newroot t67c)
+mkdir -p "$T/root/roms/32X" "$T/root/roms/MegaDrive"
+$ROM "$T/root/roms/32X/Alpha.32x" >/dev/null
+$ROM "$T/root/roms/MegaDrive/Beta.md" ntsc >/dev/null
+LEFT=80 # the pad's Left (Up 10, Right 20, Down 40)
+BACK() { echo "$1:$L3R3;$(($1 + 2)):0;$(($1 + 10)):$UP;$(($1 + 12)):0;$(($1 + 14)):$UP;$(($1 + 16)):0;$(($1 + 20)):$CROSS;$(($1 + 22)):0"; } # to the shelf
+rc=$(run "$T" "0:0;40:$CROSS;42:0;$(BACK 150);200:$RIGHT;202:0;220:$CROSS;222:0;$(BACK 330);380:$LEFT;382:0;400:$CROSS;402:0;$(QUITAT 510)" "30,120,300,480")
+expect "[ $rc = 0 ]" "exit code 0 (got $rc)"
+expect "grep -q 'roms/32X/Alpha.32x \[32x\]' $T/root/logs/boot.log" "roms/32X/Alpha.32x listed as a 32X game"
+expect "md_emblem $T/dump/flip00030.ppm" "its card (no cover): the Mega Drive pad's three buttons, as the 32X uses that pad"
+expect "$CHECK $T/dump/flip00120.ppm 960 270 blue >/dev/null && grep -q 'running \"Alpha\" (32X).*; core PicoDrive' $T/root/logs/boot.log" "the 32X game started from the shelf runs on PicoDrive"
+expect "$CHECK $T/dump/flip00300.ppm 960 540 red >/dev/null && grep -q 'running \"Beta\" (Mega Drive).*; core Genesis Plus GX' $T/root/logs/boot.log" "then the Mega Drive game, on Genesis Plus GX"
+expect "$CHECK $T/dump/flip00480.ppm 960 270 blue >/dev/null && $CHECK $T/dump/flip00480.ppm 960 810 red >/dev/null && [ \$(grep -c 'running \"Alpha\" (32X).*; core PicoDrive' $T/root/logs/boot.log) = 2 ] && [ \$(grep -c '\[emu\] PicoDrive 2.05.* ready' $T/root/logs/boot.log) = 1 ]" "and the 32X game again: PicoDrive, started once, runs it after Genesis Plus GX"
+W32=$(picw $T/dump/flip00120.ppm); WMD=$(picw $T/dump/flip00300.ppm)
+echo "    the 32X picture $W32 px wide, the Mega Drive one $WMD px"
+expect "[ $W32 -ge 1395 ] && [ $W32 -le 1415 ] && [ \$(( (W32 - WMD) * 100 / WMD )) = 0 ] && [ \$(( (WMD - W32) * 100 / WMD )) = 0 ]" "the 32X picture has the Mega Drive picture's shape (Genesis Plus GX's NTSC aspect: about 1405 px of 1920, within 1%)"
+nosan "$T"
+# a 32X ROM named .bin/.md in roms/MegaDrive is listed under 32X, as it runs: by its CRC (a 32X dump's, named from the
+# 32X list), by its header (a dump no table knows), or by its header when No-Intro gives a Mega Drive and a 32X game the
+# same name; a Mega Drive ROM with that name stays a Mega Drive game
+T=$(newroot t67f)
+mkdir -p "$T/root/roms/MegaDrive"
+$ROM "$T/root/roms/MegaDrive/ab.bin" s32x >/dev/null
+python3 tests/forge_crc.py "$T/root/roms/MegaDrive/ab.bin" $(grep -P "^32x\t[0-9A-F]{8}\tAfter Burner Complete \(Japan, USA\) \(En\)$" frontend/data/nointro.tsv | cut -f2) >/dev/null
+$ROM "$T/root/roms/MegaDrive/mars.bin" s32x >/dev/null
+$ROM "$T/root/roms/MegaDrive/Primal Rage (USA, Europe).md" s32x >/dev/null
+$ROM "$T/root/roms/MegaDrive/Primal Rage (USA, Europe).bin" ntsc >/dev/null
+# a 32X ROM whose header has no title (only the 32X's mark), and a Mega Drive ROM whose CRC is a 32X extra-table dump's
+$ROM "$T/root/roms/MegaDrive/notitle.bin" s32x >/dev/null
+python3 -c "import sys; f = open(sys.argv[1], 'r+b'); f.seek(0x120); f.write(b'\\0' * 0x60); f.close()" "$T/root/roms/MegaDrive/notitle.bin"
+$ROM "$T/root/roms/MegaDrive/md240p.bin" ntsc >/dev/null
+python3 tests/forge_crc.py "$T/root/roms/MegaDrive/md240p.bin" $(grep -P "^32x\t[0-9A-F]{8}\t240p Test Suite \(World\) \(Program\) \(Aftermarket\) \(Unl\)$" frontend/data/extra-crc.tsv | cut -f2 | head -1) >/dev/null
+rc=$(run "$T" "0:0;$(SHELFQUIT_AT 60)" "")
+expect "[ $rc = 0 ] && grep -q 'roms/MegaDrive/ab.bin \[32x\] -> \"After Burner Complete (Japan, USA) (En)\"' $T/root/logs/boot.log" "a .bin whose CRC is a 32X dump's: listed as 32X, with its No-Intro name"
+expect "grep -q 'roms/MegaDrive/mars.bin \[32x\]' $T/root/logs/boot.log" "a .bin no table knows, with a 32X header: listed as 32X"
+expect "grep -q 'roms/MegaDrive/Primal Rage (USA, Europe).md \[32x\] -> \"Primal Rage (USA, Europe)\"' $T/root/logs/boot.log && grep -q 'roms/MegaDrive/Primal Rage (USA, Europe).bin \[md\] -> \"Primal Rage (USA, Europe)\"' $T/root/logs/boot.log" "a name both lists have: the 32X ROM listed as 32X, the Mega Drive ROM as Mega Drive"
+expect "grep -q 'roms/MegaDrive/notitle.bin \\[32x\\]' $T/root/logs/boot.log" "a 32X ROM whose header has no title: listed as 32X (by the 32X's mark, as it loads)"
+expect "grep -q 'roms/MegaDrive/md240p.bin \\[md\\]' $T/root/logs/boot.log" "a Mega Drive ROM whose CRC is a 32X extra dump's: stays a Mega Drive game (the extra table needs the 32X header)"
+nosan "$T"
+# PAL: a 32X game and a Mega Drive game with the region set to Europe: 50 Hz, and the same shape (Genesis Plus GX's PAL
+# aspect, which PicoDrive's own TV shape doesn't give)
+T=$(newroot t67g)
+echo "region=2" >>"$T/root/genplus-ps5.ini"
+$ROM "$T/root/roms/pal32.32x" >/dev/null
+$ROM "$T/root/roms/palmd.md" pal >/dev/null
+rc=$(run "$T" "0:0;$(QUITAT 120)" "90" "$T/root/roms/pal32.32x")
+expect "[ $rc = 0 ] && grep -q 'running \"pal32\" (32X), 50.0.*; core PicoDrive' $T/root/logs/boot.log" "a 32X game in Europe (PAL): 50 Hz"
+mv "$T/dump/flip00090.ppm" "$T/dump/pal32.ppm"
+rc=$(run "$T" "0:0;$(QUITAT 120)" "90" "$T/root/roms/palmd.md")
+W32=$(picw $T/dump/pal32.ppm); WMD=$(picw $T/dump/flip00090.ppm)
+echo "    PAL: the 32X picture $W32 px wide, the Mega Drive one $WMD px"
+expect "[ $rc = 0 ] && [ $WMD -gt 1500 ] && [ \$(( (W32 - WMD) * 100 / WMD )) = 0 ] && [ \$(( (WMD - W32) * 100 / WMD )) = 0 ]" "  the same shape as the PAL Mega Drive game's (within 1%)"
+nosan "$T"
+# cheats on a 32X game (PicoDrive's own patching): a ROM code that makes the 68000 report B held -> green without Cross;
+# rewind (L2 + R2) on PicoDrive's states
+T=$(newroot t67e)
+$ROM "$T/root/roms/cheat32.32x" >/dev/null
+OFF=$(python3 -c "import sys; print('%06X' % open(sys.argv[1], 'rb').read().index(bytes.fromhex('720008000004')))" "$T/root/roms/cheat32.32x")
+mkdir -p "$T/root/cheats/32X"
+printf 'cheats = 1\ncheat0_desc = "Always B"\ncheat0_code = "%s:7201"\ncheat0_enable = true\n' "$OFF" >"$T/root/cheats/32X/cheat32.cht"
+rc=$(run "$T" "0:0;$(QUITAT 120)" "90" "$T/root/roms/cheat32.32x")
+expect "[ $rc = 0 ] && grep -q '\[cheats\] 1 on (1 codes)' $T/root/logs/boot.log && $CHECK $T/dump/flip00090.ppm 960 810 green >/dev/null && $CHECK $T/dump/flip00090.ppm 960 270 blue >/dev/null" "a cheat in cheats/32X/ ($OFF:7201, moveq #1,d1): PicoDrive patches the ROM, B reads as held -> green with no button"
+rm "$T/root/cheats/32X/cheat32.cht"
+rc=$(GENPLUS_HOST_REALTIME=1 run "$T" "0:0;100:$L2R2;140:0;$(QUITAT 220)" "200" "$T/root/roms/cheat32.32x")
+expect "[ $rc = 0 ] && grep -q 'rewind on' $T/root/logs/boot.log && grep -q 'rewind off' $T/root/logs/boot.log && $CHECK $T/dump/flip00200.ppm 960 810 red >/dev/null" "L2 + R2 held: a 32X game rewinds (PicoDrive's states), then runs on"
+# netplay: the Netplay screen (pause menu, Down 8) says it isn't available for 32X games, and Host a game is refused
+NPAD="0:0;100:$L3R3;102:0;$(printf 'frame 120\npress DOWN 8\npress CROSS\nwait 10\npress DOWN 5\npress CROSS\nwait 20\npress CIRCLE\nwait 10\npress CIRCLE\n' | python3 tests/osk_pad.py 2>/dev/null)"
+rc=$(run "$T" "$NPAD;$(QUITAT 400)" "" "$T/root/roms/cheat32.32x")
+expect "[ $rc = 0 ] && grep -q \"can't host: Netplay is not available for 32X games.\" $T/root/logs/boot.log && ! grep -q '\[netplay\] hosting' $T/root/logs/boot.log" "netplay in a 32X game: refused, and the Netplay screen says why"
+nosan "$T"
 fi
 
 echo

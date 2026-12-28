@@ -6,6 +6,7 @@
 #include "fe_cheats.h"
 
 #include "fe_cheatcode.h"
+#include "fe_core.h"
 #include "fe_chtfile.h"
 #include "fe_emu.h"
 #include "fe_i18n.h"
@@ -108,7 +109,7 @@ Session s;
 
 bool MdCodes()
 {
-	return s.system == System::Md || s.system == System::SegaCd;
+	return s.system == System::Md || s.system == System::SegaCd || s.system == System::S32x;
 }
 
 bool NetworkPath(const std::string& p)
@@ -200,11 +201,12 @@ std::string FindFile()
 // back) and gets the ones that are on, one code at a time, as RetroArch gives them.
 void Apply()
 {
-	retro_cheat_reset();
+	emu::Core().cheat_reset();
 	if (s.suspended)
 		return; // 2.3.0: netplay: the game's own bytes (a cheat on one console only would set it apart)
 	int codes = 0, cheats = 0;
 	bool over = false;
+	const bool pd = emu::Core().id == core::Id::Picodrive;
 	for (size_t i = 0; i < s.list.size(); i++)
 	{
 		const Cheat& c = s.list[i];
@@ -216,7 +218,15 @@ void Apply()
 			continue;
 		}
 		for (const cheatcode::Code& code : c.codes)
-			retro_cheat_set(unsigned(i), true, code.text.c_str());
+		{
+			// 2.5.0: PicoDrive keeps a code in 12 bytes (its patch.h): a longer one isn't given to it
+			if (pd && code.text.size() > 11)
+			{
+				OrbisLog("[cheats] %s: too long for PicoDrive, left out", code.text.c_str());
+				continue;
+			}
+			emu::Core().cheat_set(unsigned(i), true, code.text.c_str());
+		}
 		codes += int(c.codes.size());
 		cheats++;
 	}
@@ -365,7 +375,7 @@ void GameStarted(const std::string& path, const std::string& name, System system
 	if (LoadForGame())
 		Apply();
 	else
-		retro_cheat_reset();
+		emu::Core().cheat_reset();
 }
 
 void GameClosing()
@@ -374,7 +384,7 @@ void GameClosing()
 		return;
 	if (s.dirty)
 		Save();
-	retro_cheat_reset(); // the ROM gets its bytes back; no RAM value is written into the next game
+	emu::Core().cheat_reset(); // the ROM gets its bytes back; no RAM value is written into the next game
 	s = Session();
 }
 

@@ -10,6 +10,7 @@ The Bezel Project keeps one repository per system (the ones its own installer, b
   sms  bezelproject-MasterSystem  retroarch/overlay/GameBezels/MasterSystem/
   gg   bezelproject-GameGear      retroarch/overlay/GameBezels/GameGear/
   sg   bezelproject-SG-1000       retroarch/overlay/GameBezels/SG-1000/
+  32x  bezelproject-Sega32X       retroarch/overlay/GameBezels/Sega32X/     (2.5.0)
 The index has a "#@ <system> <repository>/<folder>" line before each system's names: the app matches a game against its
 own system's names and downloads the picture from that repository (fe_borderfetch.cpp). Only the names are kept (No-Intro
 names, one per line, no extension, "# " comment lines first): the pictures are never bundled, the app downloads the one a
@@ -31,6 +32,7 @@ SOURCES = [
     ("sms", "bezelproject-MasterSystem", "retroarch/overlay/GameBezels/MasterSystem/"),
     ("gg", "bezelproject-GameGear", "retroarch/overlay/GameBezels/GameGear/"),
     ("sg", "bezelproject-SG-1000", "retroarch/overlay/GameBezels/SG-1000/"),
+    ("32x", "bezelproject-Sega32X", "retroarch/overlay/GameBezels/Sega32X/"),  # 2.5.0 (PicoDrive)
 ]
 GITHUB = "https://github.com/thebezelproject/"
 

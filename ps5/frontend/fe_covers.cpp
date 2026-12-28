@@ -353,7 +353,7 @@ std::shared_ptr<CoverTex> Placeholder(const GameInfo& g)
 		}
 	// top right, the game's own controller in a few plain shapes (2.2.1; before, the SNES pad's four coloured
 	// buttons, from Snes9x PS5): dark buttons with a light rim, three in a row (A B C) for the Mega Drive and the
-	// Mega-CD, two (1 2) for the Master System, the Game Gear and the SG-1000.
+	// Mega-CD (and the 32X, 2.5.0), two (1 2) for the Master System, the Game Gear and the SG-1000.
 	{
 		const uint32_t rim = Pack(196, 196, 210), fill = Pack(34, 34, 40);
 		// coverage-blended rounded box (a circle when hw == hh == rad), centre (cx, cy)
@@ -376,7 +376,7 @@ std::shared_ptr<CoverTex> Placeholder(const GameInfo& g)
 					p = Pack(mix(0), mix(8), mix(16));
 				}
 		};
-		if (g.system == System::Md || g.system == System::SegaCd)
+		if (g.system == System::Md || g.system == System::SegaCd || g.system == System::S32x) // (2.5.0: the 32X's pad is the Mega Drive's)
 		{
 			// A B C, the row rising a little to the right
 			for (int k = 0; k < 3; k++)
