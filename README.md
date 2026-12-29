@@ -29,7 +29,9 @@ from:
 - `ps5/proto/native` builds and signs `eboot.bin`;
 - `ps5/installer` is the installer and helper payload.
 
-Everything outside `ps5/` is the original Genesis Plus GX source, apart from this README (the original one is
+Everything outside `ps5/` is the original Genesis Plus GX source (its core, `core/`, since 2.5.1 as
+[ekeeke/Genesis-Plus-GX](https://github.com/ekeeke/Genesis-Plus-GX) has it at `6f6d34f`, 2026-12-20; the other ports'
+folders, which this app doesn't build, as at `939ce4f`), apart from this README (the original one is
 [README-Genesis-Plus-GX.md](README-Genesis-Plus-GX.md)), two fixes in `libretro/libretro.c`'s cheats (see
 [Cheats](#cheats)) and, since 2.3.0, small additions to the core for [Netplay](#netplay) (`core/state.c`,
 `core/system.c`, `core/sound/`, `core/input_hw/`): the core's states no longer hold the addresses of its own tables
@@ -43,7 +45,7 @@ core through its libretro interface -- the most complete of its ports -- and pla
 PC; the GameCube/Wii user interface (`gx/`) and the other ports are not used. PicoDrive (2.5.0, the 32X) is in
 `ps5/third_party/picodrive`, unchanged, and is driven through its libretro interface too.
 
-> **Status (2.5.0):** builds with the ps5-payload-dev SDK into a signed native app, in two builds: **GPU** (RADV,
+> **Status (2.5.1):** builds with the ps5-payload-dev SDK into a signed native app, in two builds: **GPU** (RADV,
 > Mesa's Vulkan driver for AMD GPUs, ported to the PS5 by [PS5_Vulkan](https://github.com/mihawk-99/PS5_Vulkan),
 > linked into the app) and **CPU-only**. It passes 868 host tests, which run the same code (the cores, the
 > frontend, the GPU renderer, every built-in slang shader, the shelf on the GPU) on Linux with the PS5 calls
@@ -87,10 +89,30 @@ Genesis Plus GX PS5 only uses `/data/genplus/`, `/data/homebrew/PPSA99921/` and 
 
 ## Versions
 
-Every release carries its version in the file name: `GenesisPlusGXPS5-v2.5.0.elf` and `genplus-ps5-v2.5.0-src.zip`
+Every release carries its version in the file name: `GenesisPlusGXPS5-v2.5.1.elf` and `genplus-ps5-v2.5.1-src.zip`
 (`make dist`). One ELF does both: the GPU draws the picture, or the CPU with Settings, SYSTEM, Renderer (from 2.1.1
 on, releases no longer carry a separate CPU-only ELF; `make ps5` without PS5_VULKAN still builds one). When updating, replace the old ELF with the new one in your autoload or Payload Manager. In this
 README, "`GenesisPlusGXPS5.elf`" always means the current release's ELF.
+
+**2.5.1:** **the Genesis Plus GX core brought up to date** with Eke-Eke's latest
+([ekeeke/Genesis-Plus-GX](https://github.com/ekeeke/Genesis-Plus-GX) `6f6d34f`, 2026-12-20; 2.5.0's was `939ce4f`,
+2026-09-23), the same fixes RetroArch's Genesis Plus GX core took in November, and one it doesn't have yet:
+- **The 68000's bus refresh timing** adjusted (Eke-Eke, 2026-12-20): fixes the title screen of Outrunners; the new
+  refresh period is the one Eke-Eke set for the timing-sensitive games (Clue, Outrunners, Soldiers of Fortune) and the
+  68000 benchmark test ROM.
+- **Save states and discs checked before use** (Acts1631's fixes, taken by Eke-Eke in October and November): values a
+  state brings back are kept in range before the core uses them (the VDP's and the Sega CD PCM's indexes, the YM2612's
+  tables and connections, the Nuked YM3438 chip, the PSG's latch, the MegaSD (MD+) audio tracks, the YX5200 MP3 chip's
+  receive buffer, the CD drive's positions, also in the commands a game sends), so these can no longer make the core
+  read or write outside its memory; and a CD audio track's silence check reads one sample. A valid state loads back as
+  it was saved (the checks only catch values the emulator itself never writes), so netplay's rollback is unchanged.
+- One thing that comes with these checks: a CD image whose tracks add up to more than 99 minutes (a real disc holds
+  about 80) is now refused, MD+ and MSU-MD packs included, as in RetroArch's core.
+- The core's Nuked OPLL restore now rebuilds that chip's patch table address on a state load, which 2.3.0's netplay
+  change did here; the port keeps only the save side (the address left out of the state). (The app's Master System FM
+  uses MAME's YM2413, so that path isn't taken.)
+- Nothing else changed: the app, PicoDrive (the 32X), your settings, saves and states are 2.5.0's. Netplay is only
+  between consoles on the same version, so 2.5.0 and 2.5.1 don't play together.
 
 **2.5.0:** **the 32X** (thanks to the request in [issue #5](https://github.com/MisterTemaki/genplusgxPS5/issues/5)),
 and **firmware 14.00, 14.10, 14.20, 14.22, 14.23, 14.40 and 14.42**.
