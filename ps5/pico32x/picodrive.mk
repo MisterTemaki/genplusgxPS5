@@ -13,11 +13,11 @@ PD_C_SRC := $(addprefix $(PD)/,\
 	pico/mode4.c pico/misc.c pico/eeprom.c pico/patch.c pico/debug.c pico/media.c pico/sms.c \
 	pico/cd/mcd.c pico/cd/memory.c pico/cd/sek.c pico/cd/cdc.c pico/cd/cdd.c pico/cd/cd_image.c pico/cd/cd_parse.c \
 	pico/cd/gfx.c pico/cd/gfx_dma.c pico/cd/misc.c pico/cd/pcm.c pico/cd/megasd.c \
-	pico/32x/32x.c pico/32x/memory.c pico/32x/draw.c pico/32x/sh2soc.c pico/32x/pwm.c \
+	pico/32x/32x.c pico/32x/memory.c pico/32x/draw.c pico/32x/sh2soc.c \
 	pico/pico/pico.c pico/pico/memory.c pico/pico/xpcm.c \
 	pico/carthw/carthw.c pico/carthw/eeprom_spi.c pico/carthw/svp/svp.c pico/carthw/svp/memory.c pico/carthw/svp/ssp16.c \
 	pico/sound/sound.c pico/sound/resampler.c pico/sound/sn76496.c pico/sound/ym2612.c pico/sound/ym2413.c \
-	pico/sound/vgm.c pico/sound/mix.c \
+	pico/sound/vgm.c \
 	cpu/fame/famec.c cpu/cz80/cz80.c cpu/sh2/sh2.c cpu/sh2/mame/sh2pico.c \
 	platform/libretro/libretro.c platform/common/mp3.c platform/common/mp3_sync.c platform/common/mp3_dummy.c \
 	platform/common/upscale.c unzip/unzip.c \
@@ -25,7 +25,9 @@ PD_C_SRC := $(addprefix $(PD)/,\
 		time/rtime.c string/stdstring.c compat/compat_strcasestr.c encodings/encoding_utf.c compat/compat_strl.c \
 		compat/compat_posix_string.c compat/fopen_utf8.c streams/file_stream.c streams/file_stream_transforms.c \
 		memmap/memmap.c formats/png/rpng.c streams/trans_stream.c streams/trans_stream_pipe.c streams/trans_stream_zlib.c)) \
-	pico32x/pd_stubs.c
+	pico32x/pd_stubs.c pico32x/pd_mix.c pico32x/pd_pwm.c
+# (2.6.0, for run-ahead: pico32x/pd_mix.c is its pico/sound/mix.c and the sound state its states leave out; pd_pwm.c its
+# pico/32x/pwm.c and the PWM's part of that state)
 PD_DEFS := -DEMU_F68K -D_USE_CZ80 -DFAMEC_NO_GOTOS -D__LIBRETRO__ -DUSE_LIBRETRO_VFS -DHAVE_ZLIB -DNDEBUG '-DREVISION="-dbdec26"'
 # its memory (the ROM, the 32X's RAMs: plat_mmap and plat_mremap in libretro.c) from the app's own heap, as the rest of
 # the app's memory: mmap, munmap and mremap renamed to pd_stubs.c's, which allocate it (zeroed, page-aligned). No
@@ -44,7 +46,9 @@ PD_API := retro_set_environment retro_set_video_refresh retro_set_audio_sample r
 	retro_get_system_av_info retro_set_controller_port_device retro_reset retro_run retro_serialize_size retro_serialize \
 	retro_unserialize retro_cheat_reset retro_cheat_set retro_load_game retro_load_game_special retro_unload_game \
 	retro_get_region retro_get_memory_data retro_get_memory_size
-PD_KEEP := $(foreach f,$(PD_API),--keep-global-symbol=$(f))
+# and pico32x/pd_mix.c's own three (2.6.0), already named pd_*
+PD_OWN := pd_sound_state_size pd_sound_state_save pd_sound_state_load
+PD_KEEP := $(foreach f,$(PD_API) $(PD_OWN),--keep-global-symbol=$(f))
 PD_RENAME := $(foreach f,$(PD_API),--redefine-sym=$(f)=pd_$(f))
 
 # Every object is compiled again when its flags change or a header it includes does (-MMD). Each build's flags are kept in

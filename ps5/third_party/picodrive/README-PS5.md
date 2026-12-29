@@ -16,12 +16,14 @@ the core RetroArch runs the 32X with.
   Tremor) is used. zlib, which the libretro build needs, is the copy Genesis Plus GX already carries
   (`core/cd_hw/libchdr/deps/zlib-1.3.1`, the zlib licence).
 - **Changed:** nothing; every file is as in that commit. What the app adds is outside this folder: `ps5/pico32x/` (the
-  build, pico32x/picodrive.mk; empty Ogg Vorbis functions, pd_stubs.c, since Sega CD games go to Genesis Plus GX) and
-  the frontend's core table (frontend/fe_core.cpp).
+  build, pico32x/picodrive.mk; empty Ogg Vorbis functions, pd_stubs.c, since Sega CD games go to Genesis Plus GX; and,
+  since 2.6.0, pd_mix.c and pd_pwm.c, which compile `pico/sound/mix.c` and `pico/32x/pwm.c` in their place, unchanged,
+  #included, and add the functions that read and set the mixer filters' and the PWM's state for run-ahead) and the
+  frontend's core table (frontend/fe_core.cpp).
 - **Built as:** the flags of its libretro build for x86-64 (`-DEMU_F68K -D_USE_CZ80 -DFAMEC_NO_GOTOS -D__LIBRETRO__
   -DUSE_LIBRETRO_VFS`), without the SH-2 recompiler (it needs executable memory): the 32X's two SH-2s run on PicoDrive's
   interpreter (MAME's SH-2 core). Its objects are linked into one object whose only global names are the libretro API,
-  renamed `pd_retro_*`.
+  renamed `pd_retro_*`, and (2.6.0) pd_mix.c's `pd_sound_state_size`, `pd_sound_state_save` and `pd_sound_state_load`.
 
 ## Licences
 

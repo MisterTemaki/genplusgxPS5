@@ -26,6 +26,14 @@ unsigned long fe_netid_hidden_size(void);
 void fe_netid_hidden_save(unsigned char* out);
 void fe_netid_hidden_load(const unsigned char* in);
 
+// 2.6.0: the sound path between two frames, which a state load clears and which netplay doesn't need (it doesn't change
+// how the game runs): the sound buffers (their timing, the samples not read yet), the YM2612's last output, the
+// low-pass filter and the equalizer. Run-ahead keeps it before the frames it runs ahead and puts it back after the state
+// load that undoes them, so the sound goes on exactly as if they had not been run. Its size is the same while a game runs.
+unsigned long fe_netid_sound_size(void);
+void fe_netid_sound_save(unsigned char* out);
+void fe_netid_sound_load(const unsigned char* in);
+
 #ifdef __cplusplus
 }
 #endif

@@ -37,17 +37,22 @@ folders, which this app doesn't build, as at `939ce4f`), apart from this README 
 `core/system.c`, `core/sound/`, `core/input_hw/`): the core's states no longer hold the addresses of its own tables
 (they change from one run of the app to the next), and what the core keeps from one frame to the next but leaves out
 of its states (the 68000's bus refresh and prefetch, the YM2612's busy flag, the Master System's PAUSE button, the
-pads' and the 4-player adapters' own state, the sound buffers' timing) can be read and set again. Otherwise the core
+pads' and the 4-player adapters' own state, the sound buffers' timing) can be read and set again; and since 2.6.0, for
+[Run-ahead](#run-ahead) (`core/sound/blip_buf.c`, `core/sound/sound.c`, `core/system.c`), what a state load clears in
+the sound path (the sound buffers' samples and integrators, the YM2612's last output, the low-pass filter and the
+equalizer) can be read and set again too. Otherwise the core
 (`core/`, with its CD hardware, libchdr, Tremor and the Nuked/MAME sound chips) and its libretro port
 (`libretro/libretro.c`) are compiled as they are: all 100 of their C files build for the PS5 with no other change. The
 frontend drives the
 core through its libretro interface -- the most complete of its ports -- and plays the part RetroArch plays on a
 PC; the GameCube/Wii user interface (`gx/`) and the other ports are not used. PicoDrive (2.5.0, the 32X) is in
-`ps5/third_party/picodrive`, unchanged, and is driven through its libretro interface too.
+`ps5/third_party/picodrive`, unchanged, and is driven through its libretro interface too (since 2.6.0 its mixer and
+its 32X PWM, `pico/sound/mix.c` and `pico/32x/pwm.c`, are compiled through `ps5/pico32x/pd_mix.c` and `pd_pwm.c`, which
+add the functions run-ahead uses to keep their state).
 
-> **Status (2.5.1):** builds with the ps5-payload-dev SDK into a signed native app, in two builds: **GPU** (RADV,
+> **Status (2.6.0):** builds with the ps5-payload-dev SDK into a signed native app, in two builds: **GPU** (RADV,
 > Mesa's Vulkan driver for AMD GPUs, ported to the PS5 by [PS5_Vulkan](https://github.com/mihawk-99/PS5_Vulkan),
-> linked into the app) and **CPU-only**. It passes 868 host tests, which run the same code (the cores, the
+> linked into the app) and **CPU-only**. It passes 918 host tests, which run the same code (the cores, the
 > frontend, the GPU renderer, every built-in slang shader, the shelf on the GPU) on Linux with the PS5 calls
 > simulated and the GPU renderer on a software Vulkan driver (lavapipe). **1.9 has run on a PS5** (a user's
 > console, 4K at 59.94 Hz): the GPU renderer started, the 26 built-in shaders loaded, crt-easymode took 0.6 ms of
@@ -89,10 +94,37 @@ Genesis Plus GX PS5 only uses `/data/genplus/`, `/data/homebrew/PPSA99921/` and 
 
 ## Versions
 
-Every release carries its version in the file name: `GenesisPlusGXPS5-v2.5.1.elf` and `genplus-ps5-v2.5.1-src.zip`
+Every release carries its version in the file name: `GenesisPlusGXPS5-v2.6.0.elf` and `genplus-ps5-v2.6.0-src.zip`
 (`make dist`). One ELF does both: the GPU draws the picture, or the CPU with Settings, SYSTEM, Renderer (from 2.1.1
 on, releases no longer carry a separate CPU-only ELF; `make ps5` without PS5_VULKAN still builds one). When updating, replace the old ELF with the new one in your autoload or Payload Manager. In this
 README, "`GenesisPlusGXPS5.elf`" always means the current release's ELF.
+
+**2.6.0:** **run-ahead**, as RetroArch has it: less input lag (see [Run-ahead](#run-ahead)).
+- **Settings, EMULATION, Run-ahead (less input lag):** Off (the default), 1, 2 or 3 frames. Most games answer a button
+  a frame or more after the frame that reads it; with run-ahead the app runs that many frames further, unseen, shows
+  the last one and goes back, so what a button does shows that many frames sooner. A game can keep its own value
+  (Settings for this game).
+- **The game plays on exactly as without it.** The sound is the real frames', as in RetroArch's "second instance"
+  mode, and the game's memory, its save states and its sound come out the same byte for byte with run-ahead on or off
+  (the host tests compare them, with the YM2612 and the PSG playing, the pad changing what the game does, and an MD+
+  game's CD music). RetroAchievements counts only the real frames, so run-ahead is allowed in hardcore mode, as in
+  RetroArch.
+- **32X games too** (PicoDrive): a frame sooner on the test game, its sound as clean as without run-ahead. PicoDrive's
+  state load nudges its processors' timing a little (as in RetroArch), so a 32X game isn't always the same sample for
+  sample as without it.
+- **Off** during fast forward, rewind and netplay (which runs frames again its own way; Settings says *Off during
+  netplay*).
+- **It costs time:** each frame runs one frame more per frame ahead. When that doesn't fit in a frame's time for two
+  windows of 120 frames in a row (4 seconds at full speed; a heavy Sega CD or 32X game), the app lowers run-ahead for that game to what fits and says so on the screen;
+  Settings shows *Lowered to 1 frame* or *Off for this game*, and your setting is kept.
+- **The Game Gear LCD ghosting** (Settings, VIDEO, on by default) now applies to Game Gear games only, as its name
+  says. Up to 2.5.1 it applied to every game Genesis Plus GX ran, so in Mega Drive, Master System, SG-1000 and Sega CD
+  games anything bright that moved left a fading trail.
+- 918 host tests: a new group for run-ahead (how much sooner a press shows on a game that answers 3 frames late,
+  for 0 to 3 frames ahead; the picture, sound and state compared with it off; a 32X game; rewind with it on; a game it
+  is lowered for; a game's own setting; an MD+ game's CD music), hardcore mode with run-ahead on, a netplay session with it set on both
+  consoles, and the Game Gear ghosting on a Game Gear game and not on a Mega Drive game.
+- Netplay is only between consoles on the same version, so 2.6.0 plays only with 2.6.0.
 
 **2.5.1:** **the Genesis Plus GX core brought up to date** with Eke-Eke's latest
 ([ekeeke/Genesis-Plus-GX](https://github.com/ekeeke/Genesis-Plus-GX) `6f6d34f`, 2026-12-20; 2.5.0's was `939ce4f`,
@@ -760,6 +792,8 @@ RetroAchievements.
 - Hardcore unlocks count double on RetroAchievements and are the ones its leaderboards use. In hardcore, as
   RetroAchievements requires: **no state can be loaded** (saving one still works), **no cheats** (the cheats stay in
   their file and the list, but none reaches the game; the cheat manager is closed), **no rewind**, and **no netplay**.
+  [Run-ahead](#run-ahead) (2.6.0) stays on, as in RetroArch: it loads no state of yours, and achievements see only the
+  real frames.
   The pause menu shows its Load state, Cheat manager and Netplay rows greyed with *Off in hardcore mode*, and Settings
   shows Rewind *Off (hardcore mode)*. **The region can't be Europe (PAL)**
   (RetroAchievements forbids it for Genesis Plus GX in hardcore): with an account and hardcore on, a game whose region
@@ -842,7 +876,8 @@ does it (it is not compatible with RetroArch: only Genesis Plus GX PS5 consoles 
 - **Pausing** on one console (its pause menu) makes every console wait until it is back.
 
 During a session:
-- **Off:** fast forward, rewind and cheats (the cheats that were on come back when it ends). Power cycle is off.
+- **Off:** fast forward, rewind, cheats (the cheats that were on come back when it ends) and
+  [run-ahead](#run-ahead) (2.6.0: back when it ends). Power cycle is off.
   RetroAchievements' achievements wait for the end of the session (they start over from the game as it is then), and
   a session can't start while hardcore mode applies (turn it off in the pause menu first), nor can hardcore be turned
   on during one.
@@ -922,10 +957,11 @@ Triangle on the shelf, or "Settings" in the pause menu:
   screen, integer scale, stretch to 16:9), aspect ratio (TV -- the core's own pixel aspect --, square pixels, 4:3,
   16:9), **NTSC filter** (Blargg's: composite, S-Video, RGB, monochrome), show the borders (overscan: off, top and
   bottom, left and right, all), smooth picture and scanlines (for the plain picture, with the shader Off), Game
-  Gear LCD ghosting, FPS counter.
+  Gear LCD ghosting (Game Gear games only, since 2.6.0), FPS counter.
 - **Audio:** sound on/off, volume, **FM sound chip** (MAME YM2612, MAME ASIC YM3438, Nuked YM2612, Nuked YM3438
   -- the Nuked cores are cycle-accurate and heavier), low-pass filter.
-- **Emulation:** fast-forward speed (150% to unlimited), rewind on/off, console region (auto, USA, Europe, Japan),
+- **Emulation:** fast-forward speed (150% to unlimited), rewind on/off, **run-ahead** (Off, 1, 2 or 3 frames: see
+  [Run-ahead](#run-ahead)), console region (auto, USA, Europe, Japan),
   remove the sprite limit, **CD add-on** for Mega Drive games with CD music (Auto, MegaSD (MD+), Sega CD (MSU-MD),
   None; see [MD+ and MSU-MD](#md-and-msu-md-cd-music-in-mega-drive-games)).
 - **Controls:**
@@ -953,11 +989,50 @@ The settings go to the core as its libretro options (`genesis_plus_gx_*`), so th
 **Settings for one game.** In a game, the pause menu's **Settings for this game** switches between **The global
 ones** (the default) and **Its own**. With its own, the game gets a file of its own,
 `/data/genplus/games/<system>/<game>.ini` (for example `games/MegaDrive/Sonic The Hedgehog (USA, Europe).ini`),
-and from then on what you change in Settings during that game -- shader, picture, sound, FM chip, region, sprite
-limit, CD add-on, pad type, 4-player adapter, button layout -- is kept there and applies to that game only (the pause
+and from then on what you change in Settings during that game -- shader, picture, sound, FM chip, run-ahead, region,
+sprite limit, CD add-on, pad type, 4-player adapter, button layout -- is kept there and applies to that game only (the pause
 menu then says **Settings (this game's)**). The global file keeps its values for the other games. Switching back to
 **The global ones** deletes the game's file. The things that are not about a game (FPS counter, sound on/off,
 fast-forward speed, rewind, state slot, covers, debug logs) are always global.
+
+### Run-ahead
+
+Since 2.6.0. A game reads the pad once a frame, and most answer a frame or more later: the picture that shows what a
+button did comes one, two or three frames after the frame that read it, on top of the display's own delay. Run-ahead
+takes those frames away, the way RetroArch does: each frame, the real frame runs (its sound is played, its picture not
+shown), the game's state is kept, then **1 to 3 more frames** run with the same pads, unseen and unheard, the last
+one's picture is shown, and the kept state is put back, so the next frame starts where the real one ended.
+
+- **Which value:** the number of frames the game itself is late. 1 or 2 suit most games; a game that is 2 frames late
+  gets its fastest answer with 2. More than the game's own delay gains nothing: the first frames of what a button does go
+  by unseen (the picture jumps).
+- **Exact:** the frames run ahead are always undone, so the game goes on as it would without run-ahead. Genesis Plus GX's
+  state is the one netplay uses (the core's state, the battery RAM, and what the core keeps between frames and its
+  states leave out), and as its state load clears the sound path (the sound buffers, the YM2612's last output, the
+  low-pass filter and the equalizer), that is kept and put back too. The host tests compare a game played with run-ahead 2 and without:
+  the sound the core made and the state saved at the same moment are the same byte for byte, an MD+ game's CD music
+  too. On a 32X game PicoDrive's state, its mixer filters and its PWM sound's state are kept the same way: with the
+  YM2612 and the PSG its sound is the same byte for byte in the tests, and with the 32X's PWM no rougher where the
+  frames meet than elsewhere. PicoDrive's state load, though, wakes its processors from their idle detection (its own code says
+  that detection isn't in its states yet), which shifts their timing a little, so a 32X game isn't always the same
+  sample for sample; RetroArch's run-ahead does the same with PicoDrive.
+- **The sound** is the real frames', as in RetroArch's "second instance" mode: it is never cut or repeated, and it comes
+  when it would without run-ahead (the picture is ahead of it by the frames run ahead).
+- **RetroAchievements:** achievements see only the real frames, so they unlock exactly as without run-ahead; it is
+  allowed in hardcore mode, as in RetroArch (it loads no state of yours).
+- **Off** during fast forward and rewind, and during [netplay](#netplay), which runs frames again its own way (Settings
+  says *Off during netplay*); it comes back after them. When it stops (fast forward starts, a session begins), the
+  picture goes back once by one frame less than were run ahead (with 1, a frame is shown twice).
+- **Its cost:** each frame runs 1 + N frames (and keeps and puts back the state once), so the heavier the game, the
+  fewer frames ahead fit. The app watches it: when the game's work (the frames and the picture's preparation, a CPU
+  shader included) stays over 85% of a frame's time for two windows of 120 frames in a row (2 seconds each at full
+  speed) (one alone is taken for a passing
+  stall: a share, a CD being read), the app lowers run-ahead for that game to as many frames as fit by what one costs
+  and says so on the screen (*Run-ahead lowered to 1 frame(s): this game is too heavy for more*, or *Run-ahead off:
+  this game is too heavy for it*); Settings then shows *Lowered to 1 frame*, *Lowered to 2 frames* or *Off for this
+  game*. Your setting isn't changed: the next game gets it again. 32X games are the heaviest (two SH-2 processors on
+  an interpreter): 1 frame is the most to try there. The [performance log](#performance-log)'s `core_ms` includes the
+  frames run ahead.
 
 ### Saves kept safe
 
@@ -1149,7 +1224,7 @@ row every second, and `boot.log` a summary when the game closes:
 | Column | What it is |
 |---|---|
 | `fps`, `frames` | frames shown in that second |
-| `core_ms_avg`, `core_ms_max` | Genesis Plus GX's time per frame (the emulation alone) |
+| `core_ms_avg`, `core_ms_max` | the core's time per frame (the emulation alone; with [run-ahead](#run-ahead), the frames run ahead included) |
 | `present_ms_avg` | the picture's preparation (a CPU shader, or the hand-over to the GPU) |
 | `frame_ms_max`, `late_frames` | the longest frame, and the frames that took over 1.5 frame times (a stutter) |
 | `shader_ms` | the shader's own time (the GPU's, measured on the GPU) |
@@ -1270,12 +1345,14 @@ line in `logs/boot.log` names it (`; core PicoDrive`).
   `Sega_-_32X` (or `covers/32X/`), with 36 more from Hasheous; borders from The Bezel Project's `bezelproject-Sega32X`
   (215 names built in) or `borders/32X/`.
 - **Saves and states:** battery saves in `saves/32X/`, save states in `states/32X/` (PicoDrive's own state format),
-  rewind and fast forward as for the Mega Drive.
+  rewind and fast forward as for the Mega Drive; [run-ahead](#run-ahead) too (2.6.0), with PicoDrive's state and its
+  mixer filters and PWM state kept and put back each frame (its timing can shift a little: see Run-ahead). It is the
+  heaviest case: 1 frame is the most to try (the app lowers it when the frames don't fit).
 - **Settings that apply:** Console region (Auto, USA, Europe, Japan), the Mega Drive / Sega CD pad (3 or 6 buttons; on
   Auto, PicoDrive's 3-button pad, which its own list of games turns into 6 buttons for the games that need them), the
   4-player adapter (4 Way Play or Team Player, on port 1), the FM sound chip (a YM3438 choice gives PicoDrive's YM3438,
   a YM2612 one its YM2612), Remove the sprite limit and the Low-pass filter. The frontend's own settings (renderer,
-  shaders, borders, screen size, fast forward and rewind) apply as to any game. Genesis Plus GX's own options (the NTSC
+  shaders, borders, screen size, fast forward, rewind and run-ahead) apply as to any game. Genesis Plus GX's own options (the NTSC
   filter, the overscan borders, the Game Gear LCD ghosting, the CD add-on) don't apply to 32X games. PicoDrive runs with
   RetroArch's defaults for the rest (its accurate renderer, no frameskip, 44.1 kHz sound resampled to the console's
   48 kHz). With Aspect ratio on its first choice, the app gives the picture Genesis Plus GX's shape, worked out as
@@ -1409,7 +1486,7 @@ make ps5 -j$(nproc)              # build/ps5/GenesisPlusGXPS5.elf (installer + h
 make send PS5_HOST=192.168.0.10  # sends it to elfldr (port 9021)
 make dist                        # build/dist/GenesisPlusGXPS5-v<version>.elf, the release zip, the source zip
 make app                         # only build/app/PPSA99921/, to copy by hand
-make test                        # Linux builds (app, installer, helper) + 868 host tests (ASan/UBSan)
+make test                        # Linux builds (app, installer, helper) + 918 host tests (ASan/UBSan)
 make shader-bench                # the CRT shaders' time per frame on this computer
 ```
 
@@ -1496,18 +1573,21 @@ The build has three stages:
   - `fe_netscreen.cpp`, `fe_osk.cpp`, `fe_ui.cpp`: Settings > Network shares, its on-screen keyboard and the screens'
     common drawing; `fe_tabs.h`: the shelf's storage tabs;
   - `fe_netplay.cpp`, `fe_netid.c`, `fe_publicip.cpp`: netplay (2.3.0): the session engine (Snes9x PS5 2.12's), what
-    identifies the game and what the core keeps between frames, this console's internet address;
+    identifies the game and what the core keeps between frames (and, 2.6.0, its sound path, for run-ahead), this
+    console's internet address;
   - `fe_ra.cpp`, `fe_ranet.cpp`, `fe_ramenu.cpp`, `fe_rahash.cpp`, `fe_racore.c`: RetroAchievements (2.4.0): rcheevos's
     `rc_client` and the overlay, the requests through the helper, the screens, the games' hashes, and the Sega CD
     disc's first sector as the core read it (`cdd_load` wrapped at link time);
   - `fe_core.cpp`: the two cores (2.5.0): Genesis Plus GX's and PicoDrive's libretro functions in one table, the one a
-    game runs on chosen in `fe_emu.cpp` (32X games: PicoDrive, started at the first one);
+    game runs on chosen in `fe_emu.cpp` (32X games: PicoDrive, started at the first one), with each core's sound path
+    for run-ahead (2.6.0; run-ahead itself is in `fe_emu.cpp`);
   - `third_party/`: minizip (unzip.c, ioapi.c), as in Snes9x; Mbed TLS 3.6.7 (`mbedtls/`, its `include/` and
     `library/` as released).
 - **`ps5/third_party/picodrive/`** (2.5.0): PicoDrive 2.05, unchanged (what was taken: its `README-PS5.md`).
   **`ps5/pico32x/`**: its build (`picodrive.mk`: compiled with its libretro build's flags into one object whose only
-  global names are its libretro functions, renamed `pd_retro_*`, checked by `check_pd_symbols.py`; its memory from the
-  app's heap and the Ogg stubs in `pd_stubs.c`) and `pd_core.h`.
+  global names are its libretro functions, renamed `pd_retro_*` (and, 2.6.0, `pd_sound_state_*`), checked by
+  `check_pd_symbols.py`; its memory from the app's heap and the Ogg stubs in `pd_stubs.c`; since 2.6.0 its mixer and
+  32X PWM compiled through `pd_mix.c` and `pd_pwm.c`, which add their state for run-ahead) and `pd_core.h`.
 - **`ps5/netfs/`**: network shares as folders (from Snes9x PS5): `shares.txt` (`netfs_share.cpp`, `netfs_edit.cpp`),
   the connections and their watchdog (`netfs_core.cpp`), folder listings and file blocks with read-ahead
   (`netfs_cache.cpp`), the libc calls for `/smb/...` and `/nfs/...` paths (`netfs_vfs.cpp`, `netfs_wrap.cpp`: the
@@ -1531,8 +1611,11 @@ The build has three stages:
 - **`ps5/app/sce_sys/`**: param.json, icon and backgrounds.
 - **`ps5/host/sce_host.cpp`** and **`ps5/tests/`**: the PS5 functions implemented on Linux, test programs for
   Mega Drive (NTSC and PAL), Master System and Game Gear (`make_test_rom.py`, tiny hand-assembled 68000 and Z80
-  programs; `mdplus` asks an MD+ for a CD track, `cdbios` is a stand-in Sega CD BIOS; `cheat` reads its colour from RAM, for the RAM cheats), stand-in discs
-  (`make_test_cd.py`: `.cue`/`.bin`, `.wav`, `.chd`), the sound check (`check_tone.py`), and the 695 tests:
+  programs; `mdplus` asks an MD+ for a CD track, `cdbios` is a stand-in Sega CD BIOS; `cheat` reads its colour from RAM, for the RAM cheats;
+  2.6.0's `frames` shows a colour per frame with the YM2612 and the PSG playing, `lag3` answers the pad 3 frames late,
+  and `32x fm` adds the YM2612 to the 32X program), stand-in discs
+  (`make_test_cd.py`: `.cue`/`.bin`, `.wav`, `.chd`), the sound checks (`check_tone.py`; `tone_levels.py`, one tone of a
+  mix), and the 695 tests:
   picture and input on each system, the Sega CD BIOS message and `.cue` tracks, Sega CD discs booting (cue, chd,
   the region's BIOS), MD+ CD music (bin, wav, chd), the safety copies of saves and states, settings for one game,
   save states, PAL timing, zip and 7z, sound latency, integer scale and scanlines, the shelf's tabs, the system

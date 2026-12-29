@@ -1441,3 +1441,24 @@ void system_pause_set(uint8 pressed)
 {
   pause_b = pressed;
 }
+
+/* PS5 port (2.6.0): the low-pass filter's and the equalizer's state, which audio_reset clears (a state load does):
+   run-ahead puts them back after the load that undoes the frames it ran ahead (with the sound buffers) */
+unsigned long audio_filters_size(void)
+{
+  return sizeof(llp) + sizeof(rrp) + sizeof(eq);
+}
+
+void audio_filters_save(uint8 *out)
+{
+  memcpy(out, &llp, sizeof(llp));
+  memcpy(out + sizeof(llp), &rrp, sizeof(rrp));
+  memcpy(out + sizeof(llp) + sizeof(rrp), eq, sizeof(eq));
+}
+
+void audio_filters_load(const uint8 *in)
+{
+  memcpy(&llp, in, sizeof(llp));
+  memcpy(&rrp, in + sizeof(llp), sizeof(rrp));
+  memcpy(eq, in + sizeof(llp) + sizeof(rrp), sizeof(eq));
+}

@@ -333,6 +333,23 @@ struct State
 	// PicoDrive is started at the first 32X game
 	const core::Api* core = &core::Genplus();
 	bool pd_inited = false;
+	// 2.6.0: run-ahead (RunAhead): the picture of a frame run before the one shown is not kept; the state the real frame
+	// left, where the next frame starts again; PicoDrive's state size, taken once a game (its retro_serialize_size counts
+	// a whole state); a game whose state can't be kept runs without it
+	bool hide_picture = false;
+	bool ahead_running = false; // 2.6.0: the frames run ahead (RunAhead)
+	std::vector<uint8_t> ahead;
+	std::vector<uint8_t> ahead_sound; // the core's sound path (core::Api's sound_state_save)
+	size_t pd_state_size = 0;
+	bool ahead_failed = false;
+	int ahead_logged = -1;
+	// the frames run ahead this frame; the most this game gets (lowered when they don't fit in a frame's time: AheadGuard)
+	// and the time measured toward that
+	int ahead_now = 0;
+	int ahead_cap = fe::Settings::kRunAheadMax;
+	double guard_busy = 0, guard_ahead_ms = 0, guard_tot_busy = 0, guard_tot_ahead_ms = 0;
+	int guard_frames = 0, guard_over = 0, guard_ahead = 0;
+	double ahead_ms_now = 0; // the frames ahead's time this frame
 };
 State g;
 
@@ -509,8 +526,8 @@ inline uint32_t Expand555(uint16_t c)
 
 void Video(const void* data, unsigned w, unsigned h, size_t pitch)
 {
-	if (g_net.replay)
-		return; // 2.3.0: a frame netplay runs again: not shown (the last one shown stays)
+	if (g_net.replay || g.hide_picture)
+		return; // 2.3.0: a frame netplay runs again: not shown (the last one shown stays); 2.6.0: nor run-ahead's real frame
 	if (!data || w == 0 || h == 0)
 		return; // a duplicated frame: keep the last one
 	g.fw = int(w);
@@ -559,6 +576,8 @@ void InputPoll()
 {
 	if (g_net.armed)
 		return; // 2.3.0: netplay gives every player's pad for the frame (InputState): nothing read here
+	if (g.ahead_running)
+		return; // 2.6.0: the frames run ahead see the pads the real frame read (as if held on)
 	ps5input::Poll();
 	for (int p = 0; p < ps5input::kMaxPads; p++)
 		g.pads[p] = ps5input::Snapshot(p);
@@ -749,6 +768,16 @@ void FlushAudio()
 	const size_t frames = g.in.size() / 2;
 	if (frames == 0)
 		return;
+#ifndef __PROSPERO__
+	// the host tests (2.6.0): GENPLUS_HOST_CORE_AUDIO=<file>: the sound the core made, before the rate control, as raw
+	// stereo s16 at the core's rate (the same game and pads give the same bytes, with run-ahead or without)
+	static FILE* core_dump = getenv("GENPLUS_HOST_CORE_AUDIO") ? fopen(getenv("GENPLUS_HOST_CORE_AUDIO"), "wb") : nullptr;
+	if (core_dump)
+	{
+		fwrite(g.in.data(), sizeof(int16_t), g.in.size(), core_dump);
+		fflush(core_dump);
+	}
+#endif
 	if (!g.turbo && !g.rewinding)
 		g_perf.audio_frames += double(frames); // what the core made, for the sound/picture drift
 	const fe::Settings& cfg = fe::Config();
@@ -1130,6 +1159,169 @@ bool NetLoad(const netplay::State& in, bool /*rollback*/)
 	return true;
 }
 
+// ---- 2.6.0: run-ahead --------------------------------------------------------------------------------------------------
+// As RetroArch's, in one instance but with the sound of its "second instance" mode: the real frame runs first, its sound
+// kept and its picture not; the game's state is kept; N more frames run with the same pads, without sound, the last
+// one's picture shown; the kept state is put back. The next frame starts where the real one ended, as without
+// run-ahead, and what a button does shows N frames sooner.
+// Genesis Plus GX's state is netplay's (NetSave: the core's, the battery RAM, and what the core keeps between frames and
+// its states leave out, fe_netid.h), so the game goes on exactly as without run-ahead; PicoDrive's (the 32X) is its own,
+// with the battery RAM its states leave out. And as neither core's states keep the sound path (Genesis Plus GX's load
+// clears its sound buffers; PicoDrive's mixer filters run on through the frames ahead), it is kept too (core::Api's
+// sound_state_*) and put back after the load: the sound goes on exactly as without run-ahead.
+bool AheadSave()
+{
+	g.ahead_sound.resize(C().sound_state_size());
+	C().sound_state_save(g.ahead_sound.data());
+	if (Gx())
+		return NetSave(g.ahead);
+	if (!g.pd_state_size)
+		g.pd_state_size = C().serialize_size();
+	const size_t core = g.pd_state_size;
+	const uint8_t* sram = static_cast<const uint8_t*>(C().get_memory_data(RETRO_MEMORY_SAVE_RAM));
+	const size_t battery = sram ? g.sram_size : 0;
+	if (!core)
+		return false;
+	// cleared first: PicoDrive's state has no end mark, its load stops at a zero chunk header (a longer state kept
+	// before, the 32X turned off since, would leave chunks behind it)
+	g.ahead.assign(core + battery, 0);
+	if (!C().serialize(g.ahead.data(), core))
+		return false;
+	if (battery)
+		memcpy(g.ahead.data() + core, sram, battery);
+	return true;
+}
+
+bool AheadLoad()
+{
+	if (Gx())
+	{
+		if (!NetLoad(g.ahead, true))
+			return false;
+	}
+	else
+	{
+		const size_t core = g.pd_state_size;
+		if (!core || g.ahead.size() < core || !C().unserialize(g.ahead.data(), core))
+			return false;
+		uint8_t* sram = static_cast<uint8_t*>(C().get_memory_data(RETRO_MEMORY_SAVE_RAM));
+		if (sram && g.ahead.size() == core + g.sram_size)
+			memcpy(sram, g.ahead.data() + core, g.sram_size);
+	}
+	if (g.ahead_sound.size() == C().sound_state_size())
+		C().sound_state_load(g.ahead_sound.data());
+	return true;
+}
+
+// The frames to run ahead now: the setting, but none during fast forward (frames already run unseen), a rewind or netplay
+// (they run frames again their own way; the caller doesn't come here for them), nor in a game whose state couldn't be
+// kept. Said in the log when it changes.
+int AheadFrames()
+{
+	const int setting = std::max(0, std::min(fe::Settings::kRunAheadMax, fe::Config().runahead));
+	const int n = g.turbo || g.ahead_failed ? 0 : std::min(setting, g.ahead_cap);
+	if (n != g.ahead_logged && !g.turbo)
+	{
+		g.ahead_logged = n;
+		OrbisLog("[emu] run-ahead: %d frame(s)%s", n,
+			g.ahead_failed ? " (the game's state can't be kept)" : n < setting ? " (lowered for this game: too heavy)" : "");
+	}
+	return n;
+}
+
+// Run-ahead's frames must fit in a frame's time with the rest (the picture's preparation, a CPU shader): when the frames
+// run ahead keep this game's work over 85% of a frame's time for two 2-second windows in a row (one is a passing stall:
+// a share, a CD being read), this game gets as many frames ahead as fit by what they cost (their time over the
+// windows, divided by their number), fewer than before, down to none; said once on the screen, and in the log. A heavy
+// Sega CD or 32X game this way keeps its full speed. busy_ms: the core's time (the real frame and the ones ahead) and
+// the picture's, for this frame; ahead_ms: the frames ahead's part of it (keeping and putting back the state included).
+void AheadGuard(int ahead, double busy_ms, double ahead_ms)
+{
+	if (ahead <= 0 || ahead != g.guard_ahead)
+	{
+		g.guard_busy = g.guard_ahead_ms = g.guard_tot_busy = g.guard_tot_ahead_ms = 0;
+		g.guard_frames = g.guard_over = 0;
+		g.guard_ahead = ahead;
+		if (ahead <= 0)
+			return;
+	}
+	g.guard_busy += busy_ms;
+	g.guard_ahead_ms += ahead_ms;
+	if (++g.guard_frames < 120)
+		return;
+	double budget = 0.85 * 1000.0 / std::max(1.0, g.fps);
+#ifndef __PROSPERO__
+	if (const char* ms = getenv("GENPLUS_HOST_RUNAHEAD_BUDGET_MS")) // the host tests: their sanitizer build is slower
+		budget = atof(ms);
+#endif
+	const double window = g.guard_busy / g.guard_frames;
+	if (window > budget)
+	{
+		g.guard_over++;
+		g.guard_tot_busy += g.guard_busy;
+		g.guard_tot_ahead_ms += g.guard_ahead_ms;
+	}
+	else
+	{
+		g.guard_over = 0;
+		g.guard_tot_busy = g.guard_tot_ahead_ms = 0;
+	}
+	g.guard_busy = g.guard_ahead_ms = 0;
+	g.guard_frames = 0;
+	if (g.guard_over < 2)
+		return; // (one window over: the next one decides)
+	const double frames = 2.0 * 120;
+	const double avg = g.guard_tot_busy / frames;
+	const double per_frame = g.guard_tot_ahead_ms / frames / ahead; // one frame ahead's cost
+	const double rest = avg - per_frame * ahead; // the real frame and the picture
+	const double fit = per_frame > 0 ? (budget - rest) / per_frame : 0.0;
+	g.ahead_cap = int(std::max(0.0, std::min(double(ahead - 1), fit))); // (bounded before the cast)
+	g.guard_over = 0;
+	g.guard_tot_busy = g.guard_tot_ahead_ms = 0;
+	OrbisLog("[emu] run-ahead: %d frame(s) kept this game's work at %.1f ms a frame (over %.1f ms; a frame ahead %.1f "
+			 "ms): %d for this game",
+		ahead, avg, budget, per_frame, g.ahead_cap);
+	emu::Osd(g.ahead_cap > 0 ? Fmt(T("Run-ahead lowered to %d frame(s): this game is too heavy for more"), g.ahead_cap)
+						: std::string(T("Run-ahead off: this game is too heavy for it")));
+}
+
+// After the real frame (its picture not kept): N frames ahead, then back to where it ended.
+void RunAhead(int n)
+{
+	if (!AheadSave())
+	{
+		g.ahead_failed = true; // this game runs without it (said in the log); the next frame is shown as usual
+		OrbisLog("[emu] run-ahead: the game's state could not be kept: off for this game");
+		return;
+	}
+	struct Ahead // the sound, the picture, the pads and the game's state as they were, even if a callback throws
+	{
+		bool mute;
+		Ahead() : mute(g.mute)
+		{
+			g.mute = true;
+			g.ahead_running = true;
+		}
+		~Ahead()
+		{
+			g.hide_picture = false;
+			g.ahead_running = false;
+			g.mute = mute;
+			if (!AheadLoad())
+			{
+				g.ahead_failed = true;
+				OrbisLog("[emu] run-ahead: the game's state could not be put back: off for this game");
+			}
+		}
+	};
+	Ahead ahead;
+	for (int k = 1; k <= n; k++)
+	{
+		g.hide_picture = k < n;
+		C().run();
+	}
+}
+
 void NetRun(const netplay::Pads& pads, bool visible)
 {
 	g_net.pads = pads;
@@ -1370,7 +1562,9 @@ void ApplySettings()
 		set("genesis_plus_gx_ym2612", kFmChips[s.fm_chip % kFmChipCount].value);
 		set("genesis_plus_gx_blargg_ntsc_filter", kNtscFilters[s.ntsc % kNtscFilterCount].value);
 		set("genesis_plus_gx_overscan", kBorders[s.borders % kBorderCount].value);
-		set("genesis_plus_gx_lcd_filter", s.gg_lcd ? "enabled" : "disabled");
+		// 2.6.0: Game Gear games only, as the setting says (the core's filter applies to whatever runs: up to 2.5.1 it left
+		// a fading trail behind bright things in Mega Drive, Master System, SG-1000 and Sega CD games too)
+		set("genesis_plus_gx_lcd_filter", s.gg_lcd && g.system == fe::System::Gg ? "enabled" : "disabled");
 		set("genesis_plus_gx_no_sprite_limit", s.no_sprite_limit ? "enabled" : "disabled");
 		set("genesis_plus_gx_audio_filter", s.lowpass ? "low-pass" : "disabled");
 		set("genesis_plus_gx_sound_output", "stereo");
@@ -1607,6 +1801,14 @@ bool LoadGame(const std::string& path, std::string* error)
 	g.next_sram_check = Now() + 3.0;
 	g.overlay_was_drawn = false;
 	RewindClear();
+	g.ahead_failed = false; // 2.6.0: run-ahead, as the new game allows
+	g.pd_state_size = 0;
+	g.ahead_logged = -1;
+	g.ahead.clear();
+	g.ahead_now = 0;
+	g.ahead_cap = fe::Settings::kRunAheadMax;
+	g.guard_busy = g.guard_ahead_ms = g.guard_tot_busy = g.guard_tot_ahead_ms = 0;
+	g.guard_frames = g.guard_over = g.guard_ahead = 0;
 	ps5video::InvalidateFrame();
 	MigrateSaves();
 	LoadSram();
@@ -1652,6 +1854,10 @@ void CloseGame()
 	g.mmap = retro_memory_map();
 	g.no_pal = false;
 	RewindClear();
+	g.ahead.clear();
+	g.ahead.shrink_to_fit(); // (2.6.0: run-ahead's state, a few hundred KB to over a MB)
+	g.ahead_sound.clear();
+	g.ahead_sound.shrink_to_fit();
 	netfs_set_realtime(false);
 	netfs_end_game();
 	fe::border::Release();
@@ -2315,6 +2521,13 @@ bool NetplayActive()
 	return g_net.armed;
 }
 
+int RunAheadLimit()
+{
+	if (!g.loaded)
+		return fe::Settings::kRunAheadMax;
+	return g.ahead_failed ? 0 : g.ahead_cap;
+}
+
 bool NetplayIsHost()
 {
 	return g_net.armed && g_net.host;
@@ -2468,6 +2681,8 @@ FrameResult RunFrame()
 	// -- emulate
 	GENPLUS_STAGE(Emu, "retro_run");
 	double core_ms = 0, present_ms = 0;
+	g.ahead_now = 0; // (2.6.0: set by the frame that runs ahead)
+	g.ahead_ms_now = 0;
 	if (g_net.armed)
 	{
 		// 2.3.0: netplay: this console's players' pads to the session, which runs the frame (and maybe frames again)
@@ -2521,11 +2736,15 @@ FrameResult RunFrame()
 	else
 	{
 		const int runs = g.turbo ? (cfg.ff_speed == 0 ? 8 : std::max(2, (cfg.ff_speed + 50) / 100)) : 1;
+		const int ahead = AheadFrames(); // 2.6.0
+		g.ahead_now = ahead;
 		for (int i = 0; i < runs; i++)
 		{
 			g.mute = g.turbo;
+			g.hide_picture = ahead > 0; // the real frame's picture: the one run ahead is shown instead
 			const double t0 = Now();
 			C().run();
+			g.hide_picture = false;
 			core_ms += (Now() - t0) * 1000.0;
 			if (!g.turbo)
 				g_perf.emu_frames += 1.0;
@@ -2537,6 +2756,15 @@ FrameResult RunFrame()
 			{
 				g.rewind_tick = 0;
 				RewindPush();
+			}
+			// 2.6.0: the frames ahead, after what reads the real frame (RetroAchievements, the rewind's snapshot)
+			if (ahead > 0)
+			{
+				const double ta = Now();
+				RunAhead(ahead);
+				const double ms = (Now() - ta) * 1000.0;
+				core_ms += ms;
+				g.ahead_ms_now += ms;
 			}
 		}
 		g.mute = false;
@@ -2662,6 +2890,7 @@ FrameResult RunFrame()
 		g.queued_max = 0;
 	}
 	PerfFrame(core_ms, present_ms, g.last_shader_ms);
+	AheadGuard(g.ahead_now, core_ms + present_ms, g.ahead_ms_now); // 2.6.0
 	return FrameResult::Continue;
 }
 } // namespace emu

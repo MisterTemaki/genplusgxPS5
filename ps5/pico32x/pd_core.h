@@ -36,6 +36,12 @@ unsigned pd_retro_get_region(void);
 void* pd_retro_get_memory_data(unsigned id);
 size_t pd_retro_get_memory_size(unsigned id);
 
+// 2.6.0 (pico32x/pd_mix.c, pd_pwm.c): the sound state PicoDrive's states leave out, the mixer filters' and the 32X
+// PWM's (run-ahead puts it back after each state load)
+unsigned long pd_sound_state_size(void);
+void pd_sound_state_save(unsigned char* out);
+void pd_sound_state_load(const unsigned char* in);
+
 #ifdef __cplusplus
 }
 #endif

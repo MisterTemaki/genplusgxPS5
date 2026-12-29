@@ -41,6 +41,13 @@ struct Api
 	void (*unload_game)(void);
 	void* (*get_memory_data)(unsigned);
 	size_t (*get_memory_size)(unsigned);
+	// 2.6.0: the sound path between two frames, which the core's states leave out and its state load disturbs (Genesis
+	// Plus GX: fe_netid_sound_*; PicoDrive: pico32x/pd_mix.c's mixer filters and 32X PWM). Run-ahead keeps it before the
+	// frames it runs ahead and puts it back after the state load that undoes them. Its size is the same while a game
+	// runs.
+	unsigned long (*sound_state_size)(void);
+	void (*sound_state_save)(unsigned char*);
+	void (*sound_state_load)(const unsigned char*);
 };
 
 const Api& Genplus();

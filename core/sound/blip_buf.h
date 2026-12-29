@@ -83,6 +83,11 @@ typedef blip_t blip_buffer_t;
 unsigned long long blip_get_offset( const blip_t* );
 void blip_set_offset( blip_t*, unsigned long long offset );
 
+/* PS5 port (2.6.0): the whole buffer between two frames (blip_buf.c) */
+unsigned long blip_state_size( const blip_t* );
+void blip_state_save( const blip_t*, void* out );
+void blip_state_load( blip_t*, const void* in );
+
 #ifdef __cplusplus
 	}
 #endif

@@ -205,3 +205,48 @@ void fe_netid_hidden_load(const unsigned char* in)
 	gamepad_context_load(in);
 	teamplayer_context_load(in + gamepad_context_size());
 }
+
+// ---- 2.6.0: run-ahead: the sound path between two frames -----------------------------------------------------------------
+// Each sound buffer the game has (blip_state_*: its rate, timing, integrators and the samples not read yet), the
+// YM2612's last output, and the low-pass filter's and equalizer's state.
+
+unsigned long fe_netid_sound_size(void)
+{
+	unsigned long size = 2 * 4 + audio_filters_size();
+	for (int i = 0; i < kBlips; i++)
+		if (snd.blips[i])
+			size += blip_state_size(snd.blips[i]);
+	return size;
+}
+
+void fe_netid_sound_save(unsigned char* out)
+{
+	int fm[2];
+	sound_fm_last_get(fm);
+	memcpy(out, fm, sizeof(fm));
+	out += sizeof(fm);
+	audio_filters_save(out);
+	out += audio_filters_size();
+	for (int i = 0; i < kBlips; i++)
+		if (snd.blips[i])
+		{
+			blip_state_save(snd.blips[i], out);
+			out += blip_state_size(snd.blips[i]);
+		}
+}
+
+void fe_netid_sound_load(const unsigned char* in)
+{
+	int fm[2];
+	memcpy(fm, in, sizeof(fm));
+	sound_fm_last_set(fm);
+	in += sizeof(fm);
+	audio_filters_load(in);
+	in += audio_filters_size();
+	for (int i = 0; i < kBlips; i++)
+		if (snd.blips[i])
+		{
+			blip_state_load(snd.blips[i], in);
+			in += blip_state_size(snd.blips[i]);
+		}
+}

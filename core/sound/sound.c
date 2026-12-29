@@ -585,3 +585,17 @@ void sound_fm_busy_set(int cycles)
 {
   fm_cycles_busy = cycles;
 }
+
+/* PS5 port (2.6.0): the YM2612's last output (where the next frame's first FM delta starts from), which a state load
+   resets: run-ahead puts it back after the load that undoes the frames it ran ahead (with the sound buffers) */
+void sound_fm_last_get(int out[2])
+{
+  out[0] = fm_last[0];
+  out[1] = fm_last[1];
+}
+
+void sound_fm_last_set(const int in[2])
+{
+  fm_last[0] = in[0];
+  fm_last[1] = in[1];
+}

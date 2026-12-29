@@ -253,6 +253,7 @@ enum SettingRow
 	H_EMU,
 	S_FF,
 	S_REWIND,
+	S_RUNAHEAD, // 2.6.0
 	S_REGION,
 	S_SPRITES,
 	S_ADDON,
@@ -437,6 +438,20 @@ Row SettingRowFor(int s)
 			if (c.rewind && ra::HardcoreActive())
 				return {"Rewind (hold L2 + R2)", "Off (hardcore mode)"};
 			return {"Rewind (hold L2 + R2)", OnOff(c.rewind)};
+		case S_RUNAHEAD:
+		{
+			// 2.6.0: netplay runs frames again its own way (it has the session's pads)
+			static const char* const kAhead[] = {"Off", "1 frame", "2 frames", "3 frames"};
+			const char* value = kAhead[std::max(0, std::min(fe::Settings::kRunAheadMax, c.runahead))];
+			if (c.runahead && emu::NetplayActive())
+				value = "Off during netplay";
+			else if (c.runahead > emu::RunAheadLimit()) // too heavy for this game, or its state can't be kept
+			{
+				static const char* const kLowered[] = {"Off for this game", "Lowered to 1 frame", "Lowered to 2 frames"};
+				value = kLowered[std::max(0, std::min(2, emu::RunAheadLimit()))];
+			}
+			return {"Run-ahead (less input lag)", value};
+		}
 		case S_REGION:
 			// 2.4.0: Europe (PAL) is not allowed in hardcore: the game runs as Auto until it is loaded again
 			// (emu::RegionPalRefused), whether hardcore still applies or not
@@ -517,6 +532,7 @@ void ChangeSetting(int s, int dir)
 			break;
 		}
 		case S_REWIND: c.rewind = !c.rewind; break;
+		case S_RUNAHEAD: c.runahead = Cycle(c.runahead, dir, fe::Settings::kRunAheadMax + 1); break;
 		case S_REGION: c.region = Cycle(c.region, dir, emu::kRegionCount); break;
 		case S_SPRITES: c.no_sprite_limit = !c.no_sprite_limit; break;
 		case S_ADDON: c.add_on = Cycle(c.add_on, dir, emu::kAddOnCount); break;

@@ -5,7 +5,7 @@ Each ROM shows a red backdrop; while the pad's Cross button is held -- Mega Driv
 button 1 with the port's mapping -- the backdrop turns green. So a de-tiled flip shows whether the whole chain
 works: the core's CPU and video for that system, the port's scaler and tiler, and the pad -> core input mapping.
 
-    make_test_rom.py out.<md|gen|bin|sms|gg|32x> [ntsc|pal|sram|mdplus|cdbios|cheat|cdbioscheat]
+    make_test_rom.py out.<md|gen|bin|sms|gg|32x> [ntsc|pal|sram|mdplus|cdbios|cheat|cdbioscheat|netplay|ra|s32x|frames|lag3|fm]
 
 32x (2.5.0, PicoDrive): the 68000 and both SH-2s: blue over the top half, red below (green while Cross is held).
 
@@ -17,6 +17,16 @@ netplay (2.3.0, Mega Drive): pads 1 and 2 (ports A and B): the backdrop is red w
 consoles that ran different pads end up with different states.
 ra (2.4.0, Mega Drive): RetroAchievements' test game: once a frame the pad's buttons held to RAM $FF0010, a frame counter
 to $FF0011, $5A to the battery RAM's second byte; red, green while B is held.
+frames (2.6.0, Mega Drive): run-ahead's test game: once a frame (the vertical blank) a frame counter in RAM $FF0011 and the
+backdrop one of 8 colours by that counter (red, green, blue, yellow, cyan, magenta, white, black), so a flip shows which
+frame it is; the PSG plays 998.7 Hz and the YM2612 440 Hz (channel 1, one operator), on both channels, from the start;
+the pad is read every frame into RAM ($FF0012), and while B is held the PSG is silent (so the game's memory and sound follow
+the pad).
+32x fm (2.6.0): the 32X ROM above, with the YM2612's 440 Hz too; 32x fmpwm: and the 32X's PWM sound, the 68000 writing
+two pulse widths in turn to its mono FIFO every pass (a buzz; its FIFO runs empty and full).
+lag3 (2.6.0, Mega Drive): a game that answers the pad 3 frames late, as many do: once a frame (the vertical blank) the pad
+is read into a delay line in RAM ($FF0020-$FF0023); the backdrop is red, green 3 frames after B is pressed (the frame
+that reads it and 3 more), red again 3 frames after it is let go.
 cheat (any system), cdbioscheat: the backdrop's colour is read from RAM every frame ($FF0000 on the Mega Drive, $C000 on
 the 8-bit systems), where the ROM puts red at boot: a RAM cheat changes the picture's colour.
 """
@@ -183,6 +193,147 @@ def md_ra():
     struct.pack_into(">II", rom, 0x1A8, 0xFF0000, 0xFFFFFF)
     rom[0x1B0:0x1B4] = b"RA\xf8\x20"  # backup RAM, odd bytes
     struct.pack_into(">II", rom, 0x1B4, 0x200001, 0x20FFFF)
+    rom[0x1F0:0x1F3] = b"JUE"
+    rom[0x200:0x200 + len(code)] = code
+    return bytes(rom)
+
+
+def ym2612_tone():
+    # 68000 code (2.6.0): the Z80 out of reset and its bus taken (the 68000 reaches the YM2612 through the Z80's area),
+    # then the YM2612's channel 1 set to one operator (the 4th: algorithm 7, the other three silent) at 440 Hz (block 4,
+    # F-number 1083), keyed on, and the Z80's bus given back
+    code = bytes.fromhex(
+        "33FC010000A11200"  # move.w #$0100,$A11200  Z80 reset off
+        "33FC010000A11100"  # move.w #$0100,$A11100  Z80 bus request
+        "0839000000A11100"  # wait: btst #0,$A11100
+        "66F6"              # bne.s wait          (until granted)
+    )
+    regs = [(0x22, 0), (0x27, 0), (0x28, 0), (0x2B, 0)]
+    regs += [(r, 0x01) for r in (0x30, 0x34, 0x38, 0x3C)]          # DT 0, MUL 1
+    regs += [(0x40, 0x7F), (0x44, 0x7F), (0x48, 0x7F), (0x4C, 0)]  # TL: only the 4th operator sounds
+    regs += [(r, 0x1F) for r in (0x50, 0x54, 0x58, 0x5C)]          # AR 31
+    regs += [(r, 0) for r in (0x60, 0x64, 0x68, 0x6C, 0x70, 0x74, 0x78, 0x7C, 0x90, 0x94, 0x98, 0x9C)]
+    regs += [(r, 0x0F) for r in (0x80, 0x84, 0x88, 0x8C)]          # SL 0, RR 15
+    regs += [(0xB0, 0x07), (0xB4, 0xC0), (0xA4, 0x24), (0xA0, 0x3B), (0x28, 0xF0)]
+    for r, v in regs:
+        code += bytes.fromhex("13FC00%02X00A04000" "4E71" "13FC00%02X00A04001" "4E71" % (r, v))
+    code += bytes.fromhex("33FC000000A11100")  # move.w #0,$A11100  the bus back to the Z80
+    return code
+
+
+def md_frames():
+    # run-ahead (2.6.0): md_ra()'s frame loop, the backdrop's colour from the frame counter (8 colours), and a PSG tone
+    head = bytes.fromhex(
+        "41F900C00004"      # lea $C00004,a0      VDP control
+        "43F900C00000"      # lea $C00000,a1      VDP data
+        "30BC8004"          # move.w #$8004,(a0)  mode 1
+        "30BC8144"          # move.w #$8144,(a0)  mode 2: display on, mode 5
+        "30BC8700"          # move.w #$8700,(a0)  backdrop: palette 0, colour 0
+        "42B900FF0010"      # clr.l $FF0010
+        "13FC004000A10009"  # move.b #$40,$A10009 port A: TH is an output
+        # the PSG's tone 0 at 3579545 / (32 * 112) = 998.7 Hz, full volume
+        "13FC008000C00011"  # move.b #$80,$C00011
+        "13FC000700C00011"  # move.b #$07,$C00011
+        "13FC009000C00011"  # move.b #$90,$C00011
+    ) + ym2612_tone()
+    wait_in = bytes.fromhex("3810" "08040003")   # move.w (a0),d4; btst #3,d4 (in the vertical blank?)
+    code = bytearray(head)
+    loop = len(code)
+    code += wait_in + bytes([0x67, (loop - (len(code) + len(wait_in) + 2)) & 0xFF])  # beq.s: not yet, again
+    wait2 = len(code)
+    code += wait_in + bytes([0x66, (wait2 - (len(code) + len(wait_in) + 2)) & 0xFF])  # bne.s: still in it
+    code += bytes.fromhex(
+        "523900FF0011"      # addq.b #1,$FF0011   the frame counter
+        "13FC004000A10003"  # move.b #$40,$A10003 TH high
+        "4E714E71"          # nop; nop
+        "103900A10003"      # move.b $A10003,d0   the pad (bit 4: B, 0 = held)
+        "13C000FF0012"      # move.b d0,$FF0012
+        "7490"              # moveq #-$70,d2      the PSG's tone 0 volume: loudest ($90)
+        "08000004"          # btst #4,d0
+        "6602"              # bne.s +2
+        "749F"              # moveq #-$61,d2      silent ($9F) while B is held
+        "13C200C00011"      # move.b d2,$C00011
+        "7200"              # moveq #0,d1
+        "123900FF0011"      # move.b $FF0011,d1
+        "02410007"          # andi.w #7,d1
+        "D241"              # add.w d1,d1
+    )
+    lea_at = len(code)
+    code += bytes.fromhex("45FA0000")  # lea table(pc),a2 (its displacement set below)
+    code += bytes.fromhex(
+        "32321000"          # move.w 0(a2,d1.w),d1
+        "20BCC0000000"      # move.l #$C0000000,(a0)  CRAM write, address 0
+        "3281"              # move.w d1,(a1)
+    )
+    code += bytes([0x60, (loop - (len(code) + 2)) & 0xFF])  # bra.s loop
+    if len(code) % 2:
+        code += b"\x4e"
+    table = len(code)
+    struct.pack_into(">h", code, lea_at + 2, table - (lea_at + 2))
+    for c in (0x000E, 0x00E0, 0x0E00, 0x00EE, 0x0EE0, 0x0E0E, 0x0EEE, 0x0000):
+        code += struct.pack(">H", c)
+    rom = bytearray([0xFF] * 0x20000)
+    struct.pack_into(">II", rom, 0, 0x00FFFE00, 0x00000200)
+    for v in range(2, 64):
+        struct.pack_into(">I", rom, v * 4, 0x00000200)
+    rom[0x100:0x200] = b" " * 0x100
+    rom[0x100:0x110] = b"SEGA MEGA DRIVE "
+    rom[0x120:0x150] = b"GENESIS PLUS GX PS5 FRAMES".ljust(48)
+    rom[0x150:0x180] = b"GENESIS PLUS GX PS5 FRAMES".ljust(48)
+    rom[0x180:0x18E] = b"GM 00000000-03"
+    struct.pack_into(">II", rom, 0x1A0, 0, len(rom) - 1)
+    struct.pack_into(">II", rom, 0x1A8, 0xFF0000, 0xFFFFFF)
+    rom[0x1F0:0x1F3] = b"JUE"
+    rom[0x200:0x200 + len(code)] = code
+    return bytes(rom)
+
+
+def md_lag3():
+    # run-ahead (2.6.0): md_ra()'s frame loop; the pad's byte goes through a 3-frame delay line, the colour from its end
+    head = bytes.fromhex(
+        "41F900C00004"      # lea $C00004,a0      VDP control
+        "43F900C00000"      # lea $C00000,a1      VDP data
+        "30BC8004"          # move.w #$8004,(a0)  mode 1
+        "30BC8144"          # move.w #$8144,(a0)  mode 2: display on, mode 5
+        "30BC8700"          # move.w #$8700,(a0)  backdrop: palette 0, colour 0
+        "13FC004000A10009"  # move.b #$40,$A10009 port A: TH is an output
+        "23FCFFFFFFFF00FF0020"  # move.l #-1,$FF0020  the delay line: nothing held
+    )
+    wait_in = bytes.fromhex("3810" "08040003")   # move.w (a0),d4; btst #3,d4 (in the vertical blank?)
+    body = bytes.fromhex(
+        "13FC004000A10003"  # move.b #$40,$A10003 TH high
+        "4E714E71"          # nop; nop
+        "103900A10003"      # move.b $A10003,d0   the pad (bit 4: B, 0 = held)
+        "13F900FF002200FF0023"  # move.b $FF0022,$FF0023
+        "13F900FF002100FF0022"  # move.b $FF0021,$FF0022
+        "13F900FF002000FF0021"  # move.b $FF0020,$FF0021
+        "13C000FF0020"      # move.b d0,$FF0020
+        "323C000E"          # move.w #$000E,d1    red
+        "0839000400FF0023"  # btst #4,$FF0023     B, 3 frames before
+        "6604"              # bne.s write
+        "323C00E0"          # move.w #$00E0,d1    green
+        # write:
+        "20BCC0000000"      # move.l #$C0000000,(a0)  CRAM write, address 0
+        "3281"              # move.w d1,(a1)
+    )
+    code = bytearray(head)
+    loop = len(code)
+    code += wait_in + bytes([0x67, (loop - (len(code) + len(wait_in) + 2)) & 0xFF])  # beq.s: not yet, again
+    wait2 = len(code)
+    code += wait_in + bytes([0x66, (wait2 - (len(code) + len(wait_in) + 2)) & 0xFF])  # bne.s: still in it
+    code += body
+    code += bytes([0x60, (loop - (len(code) + 2)) & 0xFF])  # bra.s loop
+    rom = bytearray([0xFF] * 0x20000)
+    struct.pack_into(">II", rom, 0, 0x00FFFE00, 0x00000200)
+    for v in range(2, 64):
+        struct.pack_into(">I", rom, v * 4, 0x00000200)
+    rom[0x100:0x200] = b" " * 0x100
+    rom[0x100:0x110] = b"SEGA MEGA DRIVE "
+    rom[0x120:0x150] = b"GENESIS PLUS GX PS5 LAG3".ljust(48)
+    rom[0x150:0x180] = b"GENESIS PLUS GX PS5 LAG3".ljust(48)
+    rom[0x180:0x18E] = b"GM 00000000-04"
+    struct.pack_into(">II", rom, 0x1A0, 0, len(rom) - 1)
+    struct.pack_into(">II", rom, 0x1A8, 0xFF0000, 0xFFFFFF)
     rom[0x1F0:0x1F3] = b"JUE"
     rom[0x200:0x200 + len(code)] = code
     return bytes(rom)
@@ -367,7 +518,7 @@ class Sh2:
         return bytes(out)
 
 
-def s32x():
+def s32x(fm=False, pwm=False):
     # 32X (2.5.0, PicoDrive): the 68000 starts the 32X (adapter control: FM, RES, ADEN) and then, from the 32X's cartridge
     # window ($880000), puts the pad's B into communication port 6 ($A1512C) every pass. The master SH-2 (started by the
     # 32X's boot code at the header's $3E0 address) draws a packed-pixel frame: the top 112 lines palette colour 1
@@ -446,6 +597,11 @@ def s32x():
         "13FC008000C00011"  # move.b #$80,$C00011  tone 0, period's low 4 bits: 0
         "13FC000700C00011"  # move.b #$07,$C00011  its high 6 bits: 7 (112)
         "13FC009000C00011"  # move.b #$90,$C00011  volume 0: loudest
+    ) + (bytes.fromhex("4EB900882000") if fm else b"") + (bytes.fromhex(  # fm: jsr $882000 (ym2612_tone, at $2000)
+        "33FC041600A15132"  # move.w #1046,$A15132  pwm: the PWM's cycle (about 22 kHz)
+        "33FC000500A15130"  # move.w #$0005,$A15130 left from L, right from R
+        "343C0100"          # move.w #$0100,d2     the pulse width
+    ) if pwm else b"") + bytes.fromhex(
         # loop:
         "13FC004000A10003"  # move.b #$40,$A10003 TH high
         "4E714E71"          # nop; nop
@@ -457,6 +613,10 @@ def s32x():
         # write:
         "33C100A1512C"      # move.w d1,$A1512C   communication port 6
         "33C100FF0010"      # move.w d1,$FF0010   and the 68000's RAM (RetroAchievements)
+    ) + (bytes.fromhex(
+        "0A420300"          # eori.w #$0300,d2     pwm: $100, $200 in turn
+        "33C200A15138"      # move.w d2,$A15138    to the mono FIFO
+    ) if pwm else b"") + bytes.fromhex(
         "6000"              # bra.s loop (its displacement set below)
     )
     assert m68k[0x12:0x18] == bytes.fromhex("41F900C00004")
@@ -475,10 +635,14 @@ def s32x():
     struct.pack_into(">II", rom, 0x1A0, 0, len(rom) - 1)
     struct.pack_into(">II", rom, 0x1A8, 0xFF0000, 0xFFFFFF)
     rom[0x1F0:0x1F3] = b"JUE"
+    assert 0x300 + len(m68k) <= 0x3C0
     rom[0x300:0x300 + len(m68k)] = m68k
+    if fm:
+        rom[0x2000:0x2000 + len(ym2612_tone()) + 2] = ym2612_tone() + bytes.fromhex("4E75")  # ... rts
     # the 32X header: no initial data to copy (the SH-2 code runs from the cartridge), the start addresses, the VBRs
     rom[0x3C0:0x3D0] = b"MARS CHECK MODE "
     struct.pack_into(">8I", rom, 0x3D0, 0, 0, 0, 0, 0x02000800, slave, 0x02000000, 0x02000000)
+    assert 0x800 + len(sh2) <= 0x2000
     rom[0x800:0x800 + len(sh2)] = sh2
     return bytes(rom)
 
@@ -504,9 +668,14 @@ def main():
             return md_ra()
         if region == "s32x":
             return s32x()  # a 32X ROM named like a Mega Drive one (2.5.0)
+        if region == "frames":
+            return md_frames()  # (2.6.0)
+        if region == "lag3":
+            return md_lag3()  # (2.6.0)
         return md(region)
     cheat = region == "cheat"
-    data = {"md": mega, "gen": mega, "bin": mega, "sms": lambda: sms(cheat), "gg": lambda: gg(cheat), "32x": s32x}[ext]()
+    data = {"md": mega, "gen": mega, "bin": mega, "sms": lambda: sms(cheat), "gg": lambda: gg(cheat),
+            "32x": lambda: s32x(fm=region in ("fm", "fmpwm"), pwm=region == "fmpwm")}[ext]()
     with open(out, "wb") as f:
         f.write(data)
     print(f"wrote {out} ({ext}, {region}, {len(data)} bytes)")

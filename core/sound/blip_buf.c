@@ -703,3 +703,34 @@ void blip_set_offset( blip_t* m, unsigned long long offset )
 		offset = (unsigned long long) 16 << time_bits;
 	m->offset = (fixed_t) offset;
 }
+
+/* PS5 port (2.6.0): the whole buffer between two frames -- its rate, time offset and integrators, and the samples not
+read yet (the end of the last deltas' impulses) -- which blip_clear resets: run-ahead keeps it before the frames it runs
+ahead and puts it back after the state load that undoes them, so the sound goes on as if they had not been run */
+unsigned long blip_state_size( const blip_t* m )
+{
+	return sizeof m->factor + sizeof m->offset + sizeof m->integrator +
+		2ul * (unsigned long) (m->size + buf_extra) * sizeof (buf_t);
+}
+
+void blip_state_save( const blip_t* m, void* out )
+{
+	unsigned char* p = (unsigned char*) out;
+	size_t const samples = (size_t) (m->size + buf_extra) * sizeof (buf_t);
+	memcpy( p, &m->factor, sizeof m->factor ); p += sizeof m->factor;
+	memcpy( p, &m->offset, sizeof m->offset ); p += sizeof m->offset;
+	memcpy( p, m->integrator, sizeof m->integrator ); p += sizeof m->integrator;
+	memcpy( p, m->buffer[0], samples ); p += samples;
+	memcpy( p, m->buffer[1], samples );
+}
+
+void blip_state_load( blip_t* m, const void* in )
+{
+	const unsigned char* p = (const unsigned char*) in;
+	size_t const samples = (size_t) (m->size + buf_extra) * sizeof (buf_t);
+	memcpy( &m->factor, p, sizeof m->factor ); p += sizeof m->factor;
+	memcpy( &m->offset, p, sizeof m->offset ); p += sizeof m->offset;
+	memcpy( m->integrator, p, sizeof m->integrator ); p += sizeof m->integrator;
+	memcpy( m->buffer[0], p, samples ); p += samples;
+	memcpy( m->buffer[1], p, samples );
+}

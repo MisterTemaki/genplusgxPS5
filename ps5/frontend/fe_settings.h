@@ -28,6 +28,8 @@ struct Settings
 	// emulation
 	int ff_speed = 300; // % while R2 is held; 0 = as fast as possible
 	bool rewind = true; // L2 + R2 rewinds
+	int runahead = 0; // 2.6.0: frames run ahead of the one shown (0 = off, up to kRunAheadMax): less input lag
+	static constexpr int kRunAheadMax = 3;
 	int region = 0; // emu::kRegions: auto, USA, Europe, Japan
 	bool no_sprite_limit = false;
 	int add_on = 0; // emu::kAddOns: the CD add-on of a cartridge game with a disc beside it (MD+, MSU-MD)

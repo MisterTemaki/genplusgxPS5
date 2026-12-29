@@ -117,6 +117,9 @@ bool NetplayJoin(const std::string& address, uint16_t port, int players);
 void NetplayStop();
 bool NetplayActive();
 bool NetplayIsHost();
+// 2.6.0: the most frames the running game runs ahead (Settings' Run-ahead): fe::Settings::kRunAheadMax but for a game it
+// was lowered for (too heavy, AheadGuard) or whose state can't be kept (0); kRunAheadMax with no game
+int RunAheadLimit();
 const netplay::Status& NetplayStatus();
 std::string NetplayError();   // why the last session stopped or couldn't start, translated ("" if nothing to say)
 std::string NetplayRefusal(); // why a session can't start now (English, for fe::T), "" when it can

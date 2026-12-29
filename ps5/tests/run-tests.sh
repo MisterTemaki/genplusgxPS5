@@ -525,8 +525,9 @@ rc=$(GENPLUS_HOST_QUIT_AFTER=3 run "$T" "0:0" "" "$T/root/roms/test.md")
 expect "grep -q 'controllers: Auto (the game.s) pad, Team Player (Sega)' $T/root/logs/boot.log" "Team Player plugged in"
 T=$(newroot t20d)
 $ROM "$T/root/roms/Alpha (USA).md" ntsc >/dev/null
-# (1.8: the "CD add-on" row after "Sprite limit": one more Down; 2.1: the "Border" row after "Aspect ratio": one more, at 35)
-rc=$(run "$T" "0:0;30:$TRIANGLE;32:0;35:$DOWN;37:0;40:$DOWN;42:0;46:$DOWN;48:0;52:$DOWN;54:0;58:$DOWN;60:0;64:$DOWN;66:0;70:$DOWN;72:0;76:$DOWN;78:0;82:$DOWN;84:0;88:$DOWN;90:0;94:$DOWN;96:0;100:$DOWN;102:0;106:$DOWN;108:0;112:$DOWN;114:0;118:$DOWN;120:0;124:$DOWN;126:0;130:$DOWN;132:0;136:$DOWN;138:0;142:$DOWN;144:0;148:$RIGHT;150:0;154:$RIGHT;156:0;160:$DOWN;162:0;166:$RIGHT;168:0;172:$DOWN;174:0;178:$RIGHT;180:0;188:$CIRCLE;190:0;198:$OPTIONS;200:0;206:$CROSS;208:0" "184")
+# (1.8: the "CD add-on" row after "Sprite limit": one more Down; 2.1: the "Border" row after "Aspect ratio": one more, at 35;
+# 2.6.0: the "Run-ahead" row after "Rewind": one more, at 148, the rest 6 flips later)
+rc=$(run "$T" "0:0;30:$TRIANGLE;32:0;35:$DOWN;37:0;40:$DOWN;42:0;46:$DOWN;48:0;52:$DOWN;54:0;58:$DOWN;60:0;64:$DOWN;66:0;70:$DOWN;72:0;76:$DOWN;78:0;82:$DOWN;84:0;88:$DOWN;90:0;94:$DOWN;96:0;100:$DOWN;102:0;106:$DOWN;108:0;112:$DOWN;114:0;118:$DOWN;120:0;124:$DOWN;126:0;130:$DOWN;132:0;136:$DOWN;138:0;142:$DOWN;144:0;148:$DOWN;150:0;154:$RIGHT;156:0;160:$RIGHT;162:0;166:$DOWN;168:0;172:$RIGHT;174:0;178:$DOWN;180:0;184:$RIGHT;186:0;194:$CIRCLE;196:0;204:$OPTIONS;206:0;212:$CROSS;214:0" "190")
 expect "[ $rc = 0 ]" "settings screen: exit code 0 (got $rc)"
 expect "grep -q '^pad_type=2$' $T/root/genplus-ps5.ini && grep -q '^multitap=1$' $T/root/genplus-ps5.ini" "the settings screen set a 6-button pad and the 4 Way Play"
 expect "grep -q '^btn_a=3$' $T/root/genplus-ps5.ini" "the settings screen moved A to Triangle"
@@ -2464,6 +2465,9 @@ $ROM "$H/root/roms/np.md" netplay >/dev/null
 cp "$H/root/roms/np.md" "$J/root/roms/np.md"
 printf 'netplay_port=%d\n' $NPORT >>"$H/root/genplus-ps5.ini"
 printf 'netplay_port=%d\nlanguage=2\n' $NPORT >>"$J/root/genplus-ps5.ini"
+# (2.6.0: both with run-ahead set: on before the session, then netplay runs the frames its own way, frames run again included)
+echo "runahead=2" >>"$H/root/genplus-ps5.ini"
+echo "runahead=2" >>"$J/root/genplus-ps5.ini"
 # the host: Netplay, Host a game; B (player 1) held 400-500, tapped at 540 and 580; quits at 1300. The other: types the
 # host's address, Join a game; B (player 2) tapped at 520 and 560, held 600-700, tapped at 720 and 740; in its pause
 # menu 760-860 (both wait, then go on); quits after the host left.
@@ -2492,6 +2496,7 @@ expect "[ -n \"$paused_at\" ] && [ -n \"$ended_at\" ] && [ ${ended_at:-0} -gt $(
 rb=$(( $(nprb $H/root/logs/boot.log) + $(nprb $J/root/logs/boot.log) ))
 expect "[ \"\$(nprs $H/root/logs/boot.log)\" = 0 ] && [ \"\$(nprs $J/root/logs/boot.log)\" = 0 ] && [ $rb -gt 0 ] && ! grep -q 'the game differs' $H/root/logs/boot.log" "frames were run again ($rb rollback(s) on the two) and the two never disagreed (the state checksums compared about once a second)"
 expect "grep -q 'stopped: The host closed the session' $J/root/logs/boot.log && grep -q 'game is back as it was before the session' $J/root/logs/boot.log" "the host quits: the other console is told, and gets its own game back"
+expect "grep -q '\[emu\] run-ahead: 2 frame(s)\$' $H/root/logs/boot.log && grep -q '\[emu\] run-ahead: 2 frame(s)\$' $J/root/logs/boot.log" "  (2.6.0: both had run-ahead 2 on before the session; the session's frames are netplay's, and the two never disagreed)"
 # what was shown untranslated: only the game's name and texts already translated (the language tests' filter)
 python3 - "$J/missing.txt" $PWD/frontend/fe_i18n.cpp >"$J/untranslated.txt" 2>/dev/null <<'PY'
 import re, sys
@@ -3193,6 +3198,19 @@ expect "[ \"\$(cat $T/rc.txt)\" = 0 ] && grep -q 'login keyboard open' $T/root/l
 expect "grep -q 'logging in as Tester with a password' $T/root/logs/boot.log && [ \$(ra_req r=login2 u=Tester password_ok=True) = 1 ] && grep -q 'Settings, RetroAchievements: Tester (1234 points)' $T/root/logs/boot.log && ! grep -q 'password login refused' $T/root/logs/boot.log" "then the password login goes through, alone"
 ra_stop
 
+# 66w (2.6.0): hardcore with run-ahead 2: RetroAchievements sees the real frames only (the frames run ahead are undone, not
+# the game's): B held 85 frames unlocks Press B, not Hold on (100 frames held: 255 if the frames ahead counted)
+ra_setup t66w
+echo "runahead=2" >>"$T/root/genplus-ps5.ini"
+ra_token
+ra_server; ra_helper
+rc=$(RA_CLOCK=60 rarun "$T" "0:0;$(B_HOLD 100 185);$(QUITAT 330)" "" "$T/root/roms/RA Test.md")
+expect "[ $rc = 0 ] && [ \$(ra_req r=startsession g=4321 h=1) = 1 ] && grep -q '\[emu\] run-ahead: 2 frame(s)\$' $T/root/logs/boot.log" "hardcore with run-ahead 2 on (allowed, as in RetroArch: no state of the player's is loaded)"
+expect "[ \$(ra_req r=awardachievement a=101 h=1) = 1 ] && [ \$(ra_req r=awardachievement a=102 h=1) = 1 ]" "  B held: Press B; 200 frames: Battery check"
+expect "[ \$(ra_req r=awardachievement a=103) = 0 ]" "  B held 85 frames doesn't unlock Hold on (100 frames): the frames run ahead are not counted"
+nosan "$T"
+ra_stop
+
 # 66z (2.5.0): a 32X game, on PicoDrive: identified by its file's hash, its memory as RetroArch reads it from PicoDrive (the
 # 68000's RAM, then the 32X's SDRAM at RA $010000): the test ROM keeps B in $FF0010 (RA $0010: the 68000's RAM swapped in
 # pairs, as Genesis Plus GX keeps it) and $5A5A at SDRAM $06000100
@@ -3329,6 +3347,131 @@ NPAD="0:0;100:$L3R3;102:0;$(printf 'frame 120\npress DOWN 8\npress CROSS\nwait 1
 rc=$(run "$T" "$NPAD;$(QUITAT 400)" "" "$T/root/roms/cheat32.32x")
 expect "[ $rc = 0 ] && grep -q \"can't host: Netplay is not available for 32X games.\" $T/root/logs/boot.log && ! grep -q '\[netplay\] hosting' $T/root/logs/boot.log" "netplay in a 32X game: refused, and the Netplay screen says why"
 nosan "$T"
+fi
+
+if want 68; then
+echo "== 68. run-ahead (2.6.0): Settings' Run-ahead runs 1 to 3 frames ahead of the one shown, so a press shows that many frames sooner; the game plays on exactly as without it (the same memory, states and sound, byte for byte, with the YM2612 and the PSG playing, and an MD+ game's CD music); a 32X game (PicoDrive), its PWM sound included; fewer frames ahead for a game they don't fit in time; rewind with it on; a game's own setting; the Game Gear LCD ghosting only on Game Gear games"
+fl() { printf "%s/dump/flip%05d.ppm" "$1" "$2"; }
+pix() { python3 -c "
+import sys
+d = open(sys.argv[1], 'rb').read(); p = d.split(b'\\n', 3); w, h = map(int, p[1].split()); o = (int(sys.argv[3]) * w + int(sys.argv[2])) * 3
+print(*p[3][o:o + 3])" "$@"; }
+pure() { python3 -c "import sys; sys.exit(not all(int(v) < 30 or int(v) > 200 for v in sys.argv[1:]))" $(pix "$1" 960 540); } # 0 or full
+tones() { python3 -c "
+import sys
+d = dict(kv.split('=') for kv in sys.argv[1:]); sys.exit(not (int(d['440.1']) > 2000 and int(d['998.7']) > 1000 and int(d['700']) < 100))" $1; }
+export GENPLUS_HOST_RUNAHEAD_BUDGET_MS=1000 # here no game gets fewer frames ahead (the sanitizer build is slower), but in 68e
+# 68a: a game that answers the pad 3 frames late (Cross from flip 100 to 140): with run-ahead N, N frames sooner
+for n in 0 1 2 3; do
+	T=$(newroot t68a$n)
+	echo "runahead=$n" >>"$T/root/genplus-ps5.ini"
+	$ROM "$T/root/roms/lag.md" lag3 >/dev/null
+	on=$((103 - n)); off=$((143 - n))
+	rc=$(run "$T" "0:0;100:$CROSS;140:0;$(QUITAT 200)" "$((on - 1)),$on,$((off - 1)),$off" "$T/root/roms/lag.md")
+	expect "[ $rc = 0 ] && grep -q '\[emu\] run-ahead: $n frame(s)\$' $T/root/logs/boot.log && $CHECK $(fl $T $((on - 1))) 960 540 red >/dev/null && $CHECK $(fl $T $on) 960 540 green >/dev/null" "run-ahead $n: Cross pressed at flip 100 shows at flip $on ($((3 - n)) frame(s) after the frame that reads it)"
+	expect "$CHECK $(fl $T $((off - 1))) 960 540 green >/dev/null && $CHECK $(fl $T $off) 960 540 red >/dev/null" "  and let go at flip 140, at flip $off"
+	nosan "$T"
+done
+# 68b: the frames game (a colour per frame; the pad read into RAM, the PSG silent while B is held): what run-ahead 2 shows
+# at flip 120 is what flip 122 shows without it; the sound the core made and the state saved at flip 200 are the same
+T0=$(newroot t68b0)
+T2=$(newroot t68b2)
+echo "runahead=2" >>"$T2/root/genplus-ps5.ini"
+for T in $T0 $T2; do
+	$ROM "$T/root/roms/frames.md" frames >/dev/null
+	rc=$(GENPLUS_HOST_CORE_AUDIO=$T/core.raw run "$T" "0:0;150:$CROSS;170:0;180:$CROSS;181:0;200:$L2UP;202:0;$(QUITAT 260)" "120,121,122" "$T/root/roms/frames.md")
+	expect "[ $rc = 0 ] && grep -q 'save state 1: ok' $T/root/logs/boot.log" "$(basename $T): Cross held twice, state 1 saved at flip 200"
+done
+P0=$(pix $(fl $T0 122) 960 540); P2=$(pix $(fl $T2 120) 960 540); P0b=$(pix $(fl $T0 120) 960 540)
+expect "[ \"$P2\" = \"$P0\" ] && [ \"$P2\" != \"$P0b\" ]" "run-ahead 2: flip 120 shows the frame flip 122 shows without it ($P2; flip 120 without it: $P0b)"
+expect "cmp -s $T0/core.raw $T2/core.raw" "the sound the core made is the same, byte for byte ($(stat -c %s $T0/core.raw 2>/dev/null) bytes): the real frames' sound, the core's sound buffers and filters put back after each load"
+L=$(python3 tests/tone_levels.py $T2/core.raw 44100 1.0 440.1 998.7 700)
+echo "    the tones from 1 to 1.5 s: $L"
+expect "tones '$L'" "  the YM2612 (440 Hz) and the PSG (998.7 Hz) both playing"
+expect "cmp -s $T0/root/states/MegaDrive/frames.state1 $T2/root/states/MegaDrive/frames.state1" "the state saved at flip 200 is the same, byte for byte (the game's memory with the pad's bytes, the sound chips)"
+expect "pure $(fl $T0 120) && pure $(fl $T0 121) && pure $(fl $T0 122) && [ \"$(pix $(fl $T0 121) 960 540)\" != \"$P0b\" ]" "a Mega Drive game's frames are their own colours, the Game Gear LCD ghosting on (up to 2.5.1 it blended each with the frames before)"
+nosan "$T2"
+# 68c: a 32X game (PicoDrive): with run-ahead 1, Cross shows at once (the 68000 passes it on to the SH-2 a frame later); its
+# sound with the YM2612 and the PSG the same byte for byte; with the 32X's PWM too (fed by the 68000 at its own pace) the
+# frames' edges no rougher than the rest (no click that stands out of the PWM's own full-swing steps), though not sample
+# for sample: PicoDrive's state load wakes its processors from their idle detection, which shifts their timing a little
+# (as RetroArch's run-ahead does)
+T0=$(newroot t68c0)
+T1=$(newroot t68c1)
+TP=$(newroot t68cp)
+echo "runahead=1" >>"$T1/root/genplus-ps5.ini"
+echo "runahead=1" >>"$TP/root/genplus-ps5.ini"
+for T in $T0 $T1 $TP; do
+	kind=fm
+	[ $T = $TP ] && kind=fmpwm
+	$ROM "$T/root/roms/fm.32x" $kind >/dev/null
+	rc=$(GENPLUS_HOST_CORE_AUDIO=$T/core.raw run "$T" "0:0;100:$CROSS;160:0;$(QUITAT 220)" "99,100,101" "$T/root/roms/fm.32x")
+	expect "[ $rc = 0 ] && grep -q 'running \"fm\" (32X).*; core PicoDrive' $T/root/logs/boot.log" "$(basename $T): the 32X game ($kind) ran on PicoDrive"
+done
+expect "$CHECK $(fl $T0 100) 960 810 red >/dev/null && $CHECK $(fl $T0 101) 960 810 green >/dev/null && $CHECK $(fl $T1 99) 960 810 red >/dev/null && $CHECK $(fl $T1 100) 960 810 green >/dev/null" "run-ahead 1: Cross pressed at flip 100 shows at flip 100, a frame sooner than without (flip 101)"
+expect "cmp -s $T0/core.raw $T1/core.raw" "PicoDrive's sound the same, byte for byte ($(stat -c %s $T0/core.raw 2>/dev/null) bytes): its mixer filters put back after each load"
+L=$(python3 tests/tone_levels.py $T1/core.raw 44100 1.0 440.1 998.7 700)
+echo "    the tones from 1 to 1.5 s: $L"
+expect "tones '$L'" "  the YM2612 (440 Hz) and the PSG (998.7 Hz) both playing"
+EP=$(python3 tests/tone_levels.py $TP/core.raw 44100 1.0 --edges 735); E1=$(python3 tests/tone_levels.py $T1/core.raw 44100 1.0 --edges 735)
+echo "    the steps between samples at the frames' edges and elsewhere: with the PWM $EP, without $E1"
+expect "python3 -c \"import sys; p = dict(kv.split('=') for kv in sys.argv[1].split()); q = dict(kv.split('=') for kv in sys.argv[2].split()); sys.exit(not (int(p['other']) > 4 * int(q['other']) and int(p['edge']) < 1.1 * int(p['other'])))\" '$EP' '$E1'" "  with the 32X's PWM playing as well: the frames' edges no rougher than the rest (no click that stands out)"
+expect "$CHECK $(fl $TP 99) 960 810 red >/dev/null && $CHECK $(fl $TP 100) 960 810 green >/dev/null" "  and Cross still at flip 100"
+nosan "$T1"
+nosan "$TP"
+# 68d: rewind (L2 + R2) with run-ahead 2 on: the game goes back, then runs on, Cross still 2 frames sooner
+T=$(newroot t68d)
+echo "runahead=2" >>"$T/root/genplus-ps5.ini"
+$ROM "$T/root/roms/lag.md" lag3 >/dev/null
+rc=$(GENPLUS_HOST_REALTIME=1 run "$T" "0:0;100:$L2R2;140:0;200:$CROSS;240:0;$(QUITAT 300)" "200,201" "$T/root/roms/lag.md")
+expect "[ $rc = 0 ] && grep -q 'rewind on' $T/root/logs/boot.log && grep -q 'rewind off' $T/root/logs/boot.log && $CHECK $(fl $T 200) 960 540 red >/dev/null && $CHECK $(fl $T 201) 960 540 green >/dev/null" "after a rewind the game runs on with run-ahead 2: Cross pressed at flip 200 shows at flip 201"
+nosan "$T"
+# 68e: frames ahead that don't fit in a frame's time (here: a budget of 0.001 ms) for two 2-second windows in a row are
+# lowered for the game to what fits (here none), said on the screen and in the log; the setting stays as it was
+T=$(newroot t68e)
+echo "runahead=2" >>"$T/root/genplus-ps5.ini"
+$ROM "$T/root/roms/lag.md" lag3 >/dev/null
+rc=$(GENPLUS_HOST_RUNAHEAD_BUDGET_MS=0.001 run "$T" "0:0;400:$CROSS;440:0;$(QUITAT 500)" "402,403" "$T/root/roms/lag.md")
+expect "[ $rc = 0 ] && [ \$(grep -c 'run-ahead: 2 frame(s) kept this game.s work at .* ms a frame (over 0.0 ms; a frame ahead .* ms): 0 for this game' $T/root/logs/boot.log) = 1 ] && grep -q 'run-ahead: 0 frame(s) (lowered for this game: too heavy)' $T/root/logs/boot.log" "2 frames ahead too heavy for 4 s: none for this game (the log says so, once)"
+expect "grep -q 'Run-ahead off: this game is too heavy for it' $T/root/logs/boot.log && ! grep -q 'Run-ahead lowered to' $T/root/logs/boot.log" "  said on the screen"
+expect "$CHECK $(fl $T 402) 960 540 red >/dev/null && $CHECK $(fl $T 403) 960 540 green >/dev/null && grep -q '^runahead=2' $T/root/genplus-ps5.ini" "  the game answers 3 frames late again (Cross at flip 400, green at 403); the setting is still 2"
+nosan "$T"
+# 68f: the Game Gear LCD ghosting (on by default) on a Game Gear game: let go of Cross (green), the next frames fade from
+# green to red; with it off, red at once
+T=$(newroot t68f)
+$ROM "$T/root/roms/lcd.gg" >/dev/null
+rc=$(run "$T" "0:0;60:$CROSS;100:0;$(QUITAT 200)" "103" "$T/root/roms/lcd.gg")
+G1=$(pix $(fl $T 103) 960 540)
+echo "gg_lcd=0" >>"$T/root/genplus-ps5.ini"
+rc2=$(run "$T" "0:0;60:$CROSS;100:0;$(QUITAT 200)" "103" "$T/root/roms/lcd.gg")
+G0=$(pix $(fl $T 103) 960 540)
+echo "    3 frames after Cross is let go: $G1 with the ghosting, $G0 without"
+expect "[ $rc = 0 ] && [ $rc2 = 0 ] && [ \$(echo $G1 | cut -d' ' -f2) -gt 40 ] && [ \$(echo $G0 | cut -d' ' -f2) -lt 20 ]" "a Game Gear game: the green fades with the ghosting on, gone at once with it off"
+nosan "$T"
+# 68g: a game's own settings keep its own run-ahead (games/MegaDrive/lag.ini: 2); the global settings keep theirs (Off)
+T=$(newroot t68g)
+$ROM "$T/root/roms/lag.md" lag3 >/dev/null
+mkdir -p "$T/root/games/MegaDrive"
+printf 'runahead=2\n' >"$T/root/games/MegaDrive/lag.ini"
+rc=$(run "$T" "0:0;100:$CROSS;140:0;$(QUITAT 200)" "100,101" "$T/root/roms/lag.md")
+expect "[ $rc = 0 ] && grep -q 'this game.s own settings' $T/root/logs/boot.log && grep -q '\[emu\] run-ahead: 2 frame(s)\$' $T/root/logs/boot.log && $CHECK $(fl $T 100) 960 540 red >/dev/null && $CHECK $(fl $T 101) 960 540 green >/dev/null" "a game's own settings: its run-ahead 2 (Cross at flip 100, green at 101)"
+expect "grep -q '^runahead=0' $T/root/genplus-ps5.ini && grep -q '^runahead=2' $T/root/games/MegaDrive/lag.ini" "  the global settings keep Off, the game's file its 2"
+nosan "$T"
+# 68h: an MD+ game's CD music (the test disc's track 2, looped, read from its .bin): the same byte for byte with run-ahead 2
+T0=$(newroot t68h0)
+T2=$(newroot t68h2)
+echo "runahead=2" >>"$T2/root/genplus-ps5.ini"
+for T in $T0 $T2; do
+	$ROM "$T/root/roms/mdp.md" mdplus >/dev/null
+	$CD "$T/root/roms/mdp.cue" --loop >/dev/null
+	rc=$(GENPLUS_HOST_CORE_AUDIO=$T/core.raw run "$T" "0:0;$(QUITAT 300)" "" "$T/root/roms/mdp.md")
+	expect "[ $rc = 0 ]" "$(basename $T): the MD+ game ran"
+done
+L=$(python3 tests/tone_levels.py $T2/core.raw 44100 2.0 1000 1500 700)
+echo "    the CD tones from 2 to 2.5 s: $L"
+expect "cmp -s $T0/core.raw $T2/core.raw && python3 -c \"import sys; d = dict(kv.split('=') for kv in sys.argv[1:]); sys.exit(not (int(d['1000']) > 1000 and int(d['700']) < 100))\" $L" "an MD+ game's CD music: the same byte for byte with run-ahead 2 (the CD drive's place in the track put back each frame)"
+nosan "$T2"
+unset GENPLUS_HOST_RUNAHEAD_BUDGET_MS
 fi
 
 echo

@@ -118,5 +118,8 @@ extern void system_frame_scd(int do_skip);
 extern void system_frame_sms(int do_skip);
 extern uint8 system_pause_get(void); /* PS5 port (2.3.0): see system.c */
 extern void system_pause_set(uint8 pressed);
+extern unsigned long audio_filters_size(void); /* PS5 port (2.6.0): see system.c */
+extern void audio_filters_save(uint8 *out);
+extern void audio_filters_load(const uint8 *in);
 
 #endif /* _SYSTEM_H_ */

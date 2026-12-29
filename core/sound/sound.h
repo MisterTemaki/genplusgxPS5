@@ -46,6 +46,8 @@ extern void sound_reset(void);
 extern int sound_context_save(uint8 *state);
 extern int sound_context_load(uint8 *state);
 extern int sound_fm_busy_get(void); /* PS5 port (2.3.0): see sound.c */
+extern void sound_fm_last_get(int out[2]); /* PS5 port (2.6.0): see sound.c */
+extern void sound_fm_last_set(const int in[2]);
 extern void sound_fm_busy_set(int cycles);
 extern int sound_update(unsigned int cycles);
 extern void (*fm_reset)(unsigned int cycles);

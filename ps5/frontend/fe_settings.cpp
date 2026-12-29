@@ -70,6 +70,7 @@ void CopyGameKeys(Settings& to, const Settings& from)
 	to.region = from.region;
 	to.no_sprite_limit = from.no_sprite_limit;
 	to.add_on = from.add_on;
+	to.runahead = from.runahead; // 2.6.0
 	to.pad_type = from.pad_type;
 	to.multitap = from.multitap;
 	for (int i = 0; i < Settings::kButtons; i++)
@@ -136,6 +137,8 @@ bool Settings::LoadFrom(const std::string& path)
 			ff_speed = n == 0 ? 0 : Clamp(n, 150, 1000);
 		else if (key == "rewind")
 			rewind = n != 0;
+		else if (key == "runahead")
+			runahead = Clamp(n, 0, kRunAheadMax);
 		else if (key == "region")
 			region = Clamp(n, 0, 3);
 		else if (key == "no_sprite_limit")
@@ -229,6 +232,7 @@ bool Settings::SaveTo(const std::string& path, bool game_keys_only) const
 		fprintf(f, "ff_speed=%d\n", ff_speed);
 		fprintf(f, "rewind=%d\n", rewind ? 1 : 0);
 	}
+	fprintf(f, "runahead=%d\n", runahead); // (a game can keep its own: some need it, and it costs frames)
 	fprintf(f, "region=%d\n", region);
 	fprintf(f, "no_sprite_limit=%d\n", no_sprite_limit ? 1 : 0);
 	fprintf(f, "add_on=%d\n", add_on);
